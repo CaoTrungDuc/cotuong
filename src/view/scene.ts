@@ -1,32 +1,46 @@
-import { DirectionalLight, HemisphereLight, PCFShadowMap, Scene, WebGLRenderer, type Object3D } from 'three';
+import {
+  DirectionalLight, HemisphereLight, PCFShadowMap, Scene, Vector3, WebGLRenderer, type IUniform, type Object3D,
+} from 'three';
 import type { Timeline } from '../fx/timeline';
 import type { BoardCamera } from './camera';
+import { pieceUniforms } from './pieces/factory';
 
-/** Renderer, đèn và vòng lặp vẽ. Chỉ vẽ khi có gì đó thay đổi để đỡ tốn pin. */
+/** Khi chỉ có quân nhún nhảy và nước chảy thì vẽ chừng 30 hình/giây là đủ, đỡ nóng máy. */
+const IDLE_FRAME_MS = 30;
+
+/** Renderer, đèn và vòng lặp vẽ. */
 export class Stage {
+  readonly time: IUniform<number> = pieceUniforms.uTime;
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
   private dirty = true;
+  private lastFrame = 0;
 
+  /** `region`: phần tử HTML đánh dấu khoảng trống dành cho bàn cờ. */
   constructor(
     private readonly canvas: HTMLCanvasElement,
+    private readonly region: HTMLElement,
     private readonly view: BoardCamera,
     private readonly timeline: Timeline,
+    private readonly still: () => boolean,
   ) {
-    this.renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
+    this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setClearColor('#4a3580');
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
 
-    const sun = new DirectionalLight('#fff4de', 2.5);
-    sun.position.set(-5, 12, 4);
+    const sun = new DirectionalLight('#ffe3bd', 2.7);
+    sun.position.set(-6, 12, 5);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.normalBias = 0.03;
-    Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 8, bottom: -8, near: 1, far: 30 });
-    this.scene.add(sun, new HemisphereLight('#ffffff', '#ffe2c4', 1.05));
+    Object.assign(sun.shadow.camera, { left: -7.5, right: 7.5, top: 8.5, bottom: -8.5, near: 1, far: 30 });
+    this.scene.add(sun, new HemisphereLight('#fff4ff', '#a883e8', 1.25));
 
-    new ResizeObserver(() => this.resize()).observe(canvas);
+    const observer = new ResizeObserver(() => this.resize());
+    observer.observe(canvas);
+    observer.observe(region);
     canvas.addEventListener('webglcontextrestored', () => this.invalidate());
     this.resize();
     this.renderer.setAnimationLoop((now) => this.frame(now));
@@ -37,24 +51,50 @@ export class Stage {
     this.invalidate();
   }
 
+  /** Biên dịch trước mọi shader, kể cả của hiệu ứng đang ẩn. */
+  async compile(): Promise<void> {
+    await this.renderer.compileAsync(this.scene, this.view.camera);
+  }
+
   /** Báo rằng cảnh đã đổi, cần vẽ lại ở khung hình tới. */
   invalidate(): void {
     this.dirty = true;
   }
 
+  /** Vị trí một điểm trên màn hình, tính bằng px từ góc canvas. */
+  toScreen(point: Vector3): { x: number; y: number } {
+    const p = point.clone().project(this.view.camera);
+    return { x: ((p.x + 1) / 2) * this.canvas.clientWidth, y: ((1 - p.y) / 2) * this.canvas.clientHeight };
+  }
+
+  /** Số lệnh vẽ của khung hình gần nhất, để kiểm tra hiệu năng. */
+  get drawCalls(): number {
+    return this.renderer.info.render.calls;
+  }
+
   private resize(): void {
     const { clientWidth: width, clientHeight: height } = this.canvas;
-    if (width === 0 || height === 0) return;
+    const box = this.region.getBoundingClientRect();
+    if (width === 0 || height === 0 || box.width === 0 || box.height === 0) return;
+    const origin = this.canvas.getBoundingClientRect();
     this.renderer.setSize(width, height, false);
-    this.view.resize(width / height);
-    // Vẽ ngay để không nháy trắng khi đổi cỡ
-    this.renderer.render(this.scene, this.view.camera);
+    pieceUniforms.uPixel.value.set(2.6 / width, 2.6 / height);
+    this.view.resize(width, height, { x: box.x - origin.x, y: box.y - origin.y, width: box.width, height: box.height });
+    this.render(); // vẽ ngay để không nháy khi đổi cỡ
   }
 
   private frame(now: number): void {
-    if (!this.dirty && !this.timeline.active) return;
+    const busy = this.dirty || this.timeline.active;
+    if (!busy && (this.still() || now - this.lastFrame < IDLE_FRAME_MS)) return;
+    this.lastFrame = now;
     this.dirty = false;
+    if (!this.still()) this.time.value = now / 1000;
     this.timeline.tick(now);
+    this.render();
+  }
+
+  private render(): void {
+    pieceUniforms.uStand.value = 1 - this.view.topness;
     this.renderer.render(this.scene, this.view.camera);
   }
 }

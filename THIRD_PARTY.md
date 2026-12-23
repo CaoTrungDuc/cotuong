@@ -33,3 +33,13 @@ SOFTWARE.
 ## Noto Serif TC
 
 `src/assets/co-tuong-han.woff2` là bản cắt còn 18 chữ, giấy phép SIL OFL 1.1, xem `src/assets/co-tuong-han.LICENSE.txt`.
+
+## Eteru-ThreeJS-VFX
+
+https://github.com/SunneV/Eteru-ThreeJS-VFX, tác giả SunneV, giấy phép Apache-2.0.
+
+`src/vendor/eteru` là một phần của dự án này, dùng cho hiệu ứng ăn quân. Giấy phép và danh sách file đã sửa nằm trong thư mục đó.
+
+## Dela Gothic One, Baloo 2
+
+Chữ hiệu ứng và chữ giao diện, giấy phép SIL OFL 1.1, xem `src/assets/dela.LICENSE.txt` và `src/assets/baloo.LICENSE.txt`.

@@ -1,9 +1,12 @@
-import { Group, type Object3D } from 'three';
+import { Group, Vector3 } from 'three';
 import { EMPTY, SQUARES, type Piece, type Square } from '../engine/types';
 import { easeInOut, type Timeline } from '../fx/timeline';
 import { squareX, squareZ } from './layout';
+import type { PieceActor } from './pieces/actor';
 
 const LIFT = 0.22;
+
+export type FightScene = (mover: PieceActor, victim: PieceActor, from: Vector3, to: Vector3, done: () => void) => number;
 
 /**
  * Các quân đang hiện trên bàn. Vị trí đúng luôn lấy từ engine;
@@ -11,13 +14,14 @@ const LIFT = 0.22;
  */
 export class PieceLayer {
   readonly root = new Group();
-  private readonly at: (Object3D | null)[] = new Array<Object3D | null>(SQUARES).fill(null);
-  private readonly pieceOf = new Map<Object3D, Piece>();
-  private readonly free = new Map<Piece, Object3D[]>();
+  private readonly at: (PieceActor | null)[] = new Array<PieceActor | null>(SQUARES).fill(null);
+  private readonly pieceOf = new Map<PieceActor, Piece>();
+  private readonly free = new Map<Piece, PieceActor[]>();
   private selected: Square | null = null;
+  private worried: Square | null = null;
 
   constructor(
-    private readonly create: (piece: Piece) => Object3D,
+    private readonly create: (piece: Piece) => PieceActor,
     private readonly timeline: Timeline,
   ) {}
 
@@ -25,12 +29,16 @@ export class PieceLayer {
   sync(squares: Uint8Array): void {
     this.timeline.finish();
     this.selected = null;
+    this.worried = null;
     this.reconcile(squares);
     for (let sq = 0; sq < SQUARES; sq++) this.place(sq);
   }
 
-  /** Diễn lại một nước engine đã đi. Hoàn nước thì truyền ngược hai ô. */
-  playMove(from: Square, to: Square, squares: Uint8Array, duration: number): void {
+  /**
+   * Diễn lại một nước engine đã đi. Hoàn nước thì truyền ngược hai ô.
+   * Có quân bị ăn và có `fight` thì để cảnh đó lo đường đi. Trả về độ dài (ms).
+   */
+  playMove(from: Square, to: Square, squares: Uint8Array, duration: number, fight?: FightScene): number {
     this.timeline.finish();
     this.select(null);
     const mover = this.at[from]!;
@@ -40,23 +48,34 @@ export class PieceLayer {
     this.reconcile(squares);
     this.place(from);
 
-    const [x0, z0, x1, z1] = [squareX(from), squareZ(from), squareX(to), squareZ(to)];
-    const height = 0.35 + 0.06 * Math.hypot(x1 - x0, z1 - z0);
+    const start = new Vector3(squareX(from), 0, squareZ(from));
+    const end = new Vector3(squareX(to), 0, squareZ(to));
+    const done = () => {
+      this.place(to);
+      if (captured) this.release(captured);
+    };
+    if (captured && fight && duration > 0) return fight(mover, captured, start, end, done);
+
+    const height = 0.35 + 0.06 * start.distanceTo(end);
     this.timeline.add(
       duration,
       (t) => {
-        const e = easeInOut(t);
-        mover.position.set(x0 + (x1 - x0) * e, height * Math.sin(Math.PI * t), z0 + (z1 - z0) * e);
+        mover.root.position.lerpVectors(start, end, easeInOut(t));
+        mover.root.position.y = height * Math.sin(Math.PI * t);
+        // Rún xuống lúc chạm bàn
+        const land = Math.max(0, (t - 0.82) / 0.18);
+        mover.root.scale.set(1, 1 - 0.14 * Math.sin(Math.PI * land), 1);
       },
-      () => this.place(to),
+      done,
     );
-    if (captured) {
-      this.timeline.add(
-        duration,
-        (t) => captured.scale.setScalar(Math.max(0.001, 1 - Math.max(0, t - 0.6) / 0.4)),
-        () => this.release(captured),
-      );
-    }
+    return duration;
+  }
+
+  /** Tướng đang bị chiếu thì hoảng, các quân khác bình thường. */
+  worry(sq: Square | null): void {
+    const previous = this.worried;
+    this.worried = sq;
+    for (const s of [previous, sq]) if (s !== null) this.at[s]?.setFace(s === sq ? 'panic' : 'normal');
   }
 
   /** Nhấc quân đang chọn lên một chút. */
@@ -69,22 +88,22 @@ export class PieceLayer {
 
   /** Quân lắc đầu khi nước đi sai. */
   shake(sq: Square, duration: number): void {
-    const object = this.at[sq];
-    if (!object) return;
+    const actor = this.at[sq];
+    if (!actor) return;
     this.timeline.finish();
     this.timeline.add(
       duration,
       (t) => {
-        object.rotation.z = Math.sin(t * Math.PI * 6) * 0.22 * (1 - t);
+        actor.root.rotation.z = Math.sin(t * Math.PI * 6) * 0.22 * (1 - t);
       },
       () => this.place(sq),
     );
   }
 
   private reconcile(squares: Uint8Array): void {
-    this.at.forEach((object, sq) => {
-      if (object && this.pieceOf.get(object) !== squares[sq]) {
-        this.release(object);
+    this.at.forEach((actor, sq) => {
+      if (actor && this.pieceOf.get(actor) !== squares[sq]) {
+        this.release(actor);
         this.at[sq] = null;
       }
     });
@@ -98,30 +117,32 @@ export class PieceLayer {
 
   /** Đưa quân ở ô này về đúng tư thế nghỉ. */
   private place(sq: Square): void {
-    const object = this.at[sq];
-    if (!object) return;
-    object.position.set(squareX(sq), sq === this.selected ? LIFT : 0, squareZ(sq));
-    object.rotation.set(0, 0, 0);
-    object.scale.setScalar(1);
+    const actor = this.at[sq];
+    if (!actor) return;
+    const { root } = actor;
+    root.position.set(squareX(sq), sq === this.selected ? LIFT : 0, squareZ(sq));
+    root.rotation.set(0, 0, 0);
+    root.scale.setScalar(1);
+    actor.setFace(sq === this.worried ? 'panic' : 'normal');
   }
 
-  private acquire(piece: Piece): Object3D {
+  private acquire(piece: Piece): PieceActor {
     const reused = this.free.get(piece)?.pop();
     if (reused) {
-      reused.visible = true;
+      reused.root.visible = true;
       return reused;
     }
-    const object = this.create(piece);
-    this.pieceOf.set(object, piece);
-    this.root.add(object);
-    return object;
+    const actor = this.create(piece);
+    this.pieceOf.set(actor, piece);
+    this.root.add(actor.root);
+    return actor;
   }
 
-  private release(object: Object3D): void {
-    object.visible = false;
-    const piece = this.pieceOf.get(object)!;
+  private release(actor: PieceActor): void {
+    actor.root.visible = false;
+    const piece = this.pieceOf.get(actor)!;
     const list = this.free.get(piece);
-    if (list) list.push(object);
-    else this.free.set(piece, [object]);
+    if (list) list.push(actor);
+    else this.free.set(piece, [actor]);
   }
 }

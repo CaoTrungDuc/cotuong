@@ -1,0 +1,22 @@
+// Named bit-identical GLSL hash chunks. Variants that differ in constants,
+// swizzles or uniforms stay distinct named chunks so output stays unchanged.
+export const hash21_a='float hash(vec2 p){vec3 a=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}'
+export const hash21_b='float hash(vec2 p){vec3 a=fract(vec3(p.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}'
+export const hash21_c='float hash(vec2 p){vec3 v=fract(p.xyx*vec3(.1031,.103,.0973));v+=dot(v,v.zxy+31.71);return fract((v.x+v.z)*v.y);}'
+export const hash21_d='float hash(vec2 p){vec3 h=fract(p.xyx*vec3(.1031,.103,.0973));h+=dot(h,h.yzx+31.71);return fract((h.x+h.z)*h.y);}'
+export const hash21_e='float hash(vec2 p){vec3 a=fract(vec3(p.xyx)*vec3(.1031,.11369,.13787));a+=dot(a,a.yzx+19.19);return fract((a.x+a.y)*a.z);}'
+export const hash21_f='float hash(vec2 p){vec3 v=fract(p.xyx*vec3(.1031,.103,.0973));v+=dot(v,v.yzx+23.17);return fract((v.x+v.z)*v.y);}'
+export const hash21_g='float hash(vec2 p){vec3 k=fract(vec3(p.xyx)*vec3(.1131,.1013,.0973));k+=dot(k,k.yzx+17.71);return fract((k.x+k.y)*k.z);}'
+export const hash21_h='float hash(vec2 p){vec3 h=fract(p.xyx*vec3(.103,.097,.083));h+=dot(h,h.yzx+26.12);return fract((h.x+h.z)*h.y);}'
+export const hash21_i='float hash(vec2 p){vec3 a=fract(p.xyx*vec3(.1031,.1028,.0973));a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}'
+export const hash21_sin='float hash(vec2 p){return fract(sin(dot(p,vec2(13.71,79.7)))*4356.72);}'
+export const classicHash21='float hsh(vec2 p){vec3 p3=fract(p.xyx*vec3(.1031,.103,.0973));p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}'
+export const frostHash21='float frost(vec2 p){vec3 t=fract(vec3(p.xyx)*.1031);t+=dot(t,t.zyx+31.71);return fract((t.x+t.y)*t.z);}'
+
+export const hash11_empower='float hash(float p){return fract(sin(p*31.73+1.79)*37453.825);}'
+export const hash11_duel='float hash(float n){return fract(sin(72.31*n+1.23)*735.536);}'
+export const hash11_psyche='float hash(float n){return fract(sin(n*43.+.42)*8714.52);}'
+export const hash11_vault='float hash(float a){return fract(sin(a*137.21+94.27)*6210.53);}'
+export const hash11_volley='float hash(float x){return fract(sin(x*71.936+17.213+seed)*7977.1);}'
+export const hash11_electric='float hash(float n){vec3 p=fract((n+.071*seed)*vec3(.1031,.103,.0973));p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}'
+export const hash11_siege='float hash(float n){vec3 v=fract((n+.003*seed)*vec3(.1031,.1030,.0973));v+=dot(v,v.zxy+31.7);return fract((v.x+v.y)*v.z);}'

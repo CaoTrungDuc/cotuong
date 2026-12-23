@@ -13,6 +13,7 @@ try {
   await loadHanFont();
   const game = new Game(document.getElementById('board') as HTMLCanvasElement);
   if (import.meta.env.DEV) window.__game = game;
+  await game.ready();
 } catch (error) {
   console.error(error);
   document.getElementById('failure')!.hidden = false;

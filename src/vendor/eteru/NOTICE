@@ -1,0 +1,34 @@
+Eteru-ThreeJS-VFX
+Author: SunneV
+Three.js visual effects editor and rendering modules
+
+The original Eteru-ThreeJS-VFX software is licensed under the Apache License,
+Version 2.0. See LICENSE for the complete text.
+
+The Survival workspace uses Atelier Eteru game effects in assets/audio/survival.
+The audio manifest identifies Stable Audio 3 Small SFX and Medium (Stability
+Community License) in the source layers. See source.json there for file provenance.
+The Survival music files were supplied by the project owner. See
+assets/audio/music/README.md for recording names and file digests.
+
+The editor includes the following third-party components.
+
+NixieFX 0.1.25, MIT License
+Copyright (c) 2026 Avetis Zakharyan
+
+Watercolor Tree 1, Watercolor Tree 2 and Watercolor Bush, MIT License
+(layout, shading and motion of the Watercolor Grove presets)
+Copyright (c) 2026 00GameDevs (@00vchannel)
+
+Three.js and OrbitControls, MIT License
+Copyright © 2010-2026 three.js authors
+
+Bree Serif, SIL Open Font License 1.1
+Copyright (c) 2011, TypeTogether (www.type-together.com), with Reserved Font Names "Bree" and "Bree Serif"
+
+Nunito, SIL Open Font License 1.1
+Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
+
+The source distribution includes the component licenses in vendor/.
+The standalone editor embeds them with these notices.
+THIRD_PARTY.md describes the distribution and the scope of the review.

@@ -1,10 +1,16 @@
 import type { Level } from '../engine/ai';
-import type { Side } from '../engine/types';
+import { pieceSide, pieceType, type Piece, type Side } from '../engine/types';
+import { GLYPHS } from '../view/pieces/atlas';
+import { SIDE_NAMES } from './messages';
 
 const get = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /** Đối thủ: người ngồi cùng, hoặc máy ở một mức. */
 export type Opponent = 'human' | Level;
+const LEVEL_NAMES: Record<Level, string> = { novice: 'Tập sự', player: 'Kỳ thủ', master: 'Cao thủ' };
+
+/** Quân quý xếp trước trong hàng quân đã ăn. */
+const WORTH = [0, 0, 3, 4, 5, 7, 6, 1];
 
 export interface HudState {
   side: Side;
@@ -14,15 +20,18 @@ export interface HudState {
   canUndo: boolean;
   topView: boolean;
   finished: boolean;
+  winner: Side | null;
   /** Ký hiệu từng nước, bắt đầu từ `firstSide`. */
   moves: readonly string[];
   firstSide: Side;
+  opponent: Opponent;
+  captured: readonly Piece[];
 }
 
 /** Phần giao diện HTML quanh bàn cờ. Chỉ hiện dữ liệu, không giữ luật. */
 export class Hud {
   private readonly turn = get('turn');
-  private readonly check = get('check');
+  private readonly players = [get('player-red'), get('player-black')] as const;
   private readonly toast = get('toast');
   private readonly undo = get<HTMLButtonElement>('undo');
   private readonly top = get<HTMLButtonElement>('top-view');
@@ -35,7 +44,6 @@ export class Hud {
   constructor(actions: { newGame: (opponent: Opponent) => void; undo: () => void; toggleTopView: () => void }) {
     this.undo.addEventListener('click', actions.undo);
     this.top.addEventListener('click', actions.toggleTopView);
-
     get('new-game').addEventListener('click', () => this.askNewGame(true));
     get('setup-cancel').addEventListener('click', () => this.setup.close());
     this.setup.querySelector('form')!.addEventListener('submit', (event) => {
@@ -57,13 +65,11 @@ export class Hud {
   }
 
   update(state: HudState): void {
-    this.turn.textContent = state.turn;
-    this.turn.classList.toggle('thinking', state.thinking);
     this.finished = state.finished;
-    this.turn.dataset.side = String(state.side);
-    this.check.hidden = !state.check;
+    this.turn.textContent = state.check ? `${state.turn}, đang bị chiếu` : state.turn;
     this.undo.disabled = !state.canUndo;
     this.top.setAttribute('aria-pressed', String(state.topView));
+    this.players.forEach((card, side) => this.renderPlayer(card, side as Side, state));
     this.renderHistory(state);
   }
 
@@ -82,6 +88,32 @@ export class Hud {
     get('result-title').textContent = title;
     get('result-detail').textContent = detail;
     if (!this.result.open) this.result.showModal();
+  }
+
+  private renderPlayer(card: HTMLElement, side: Side, state: HudState): void {
+    const active = !state.finished && state.side === side;
+    const { opponent } = state;
+    const name = opponent === 'human' ? `Bên ${SIDE_NAMES[side]}` : side === 0 ? 'Bạn' : `Máy ${LEVEL_NAMES[opponent]}`;
+    const status = state.finished
+      ? state.winner === null ? 'Hoà' : state.winner === side ? 'Thắng!' : 'Thua'
+      : !active ? '' : state.check ? 'Bị chiếu!' : state.thinking ? 'Đang nghĩ' : 'Tới lượt';
+    card.classList.toggle('active', active || state.winner === side);
+    card.classList.toggle('alarm', active && state.check);
+    card.classList.toggle('thinking', active && state.thinking);
+    card.querySelector('.name')!.textContent = name;
+    card.querySelector('.status')!.textContent = status;
+
+    const taken = state.captured.filter((piece) => pieceSide(piece) !== side);
+    taken.sort((a, b) => WORTH[pieceType(b)]! - WORTH[pieceType(a)]!);
+    const list = card.querySelector('.taken')!;
+    list.replaceChildren(
+      ...taken.map((piece) => {
+        const chip = document.createElement('li');
+        chip.dataset.side = String(pieceSide(piece));
+        chip.textContent = GLYPHS[pieceType(piece)][pieceSide(piece)];
+        return chip;
+      }),
+    );
   }
 
   private renderHistory({ moves, firstSide }: HudState): void {

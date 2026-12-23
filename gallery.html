@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Xem quân cờ</title>
+    <script type="module" src="/src/gallery.ts"></script>
+    <style>
+      body { margin: 0; background: #4a3c78; color: #fff; font-family: system-ui, sans-serif; }
+      canvas { display: block; width: 100vw; height: calc(100dvh - 60px); touch-action: none; }
+      nav { display: flex; gap: 8px; height: 60px; align-items: center; justify-content: center; }
+      button { min-height: 44px; padding: 0 14px; font: inherit; border: 0; border-radius: 10px; }
+      button[aria-pressed='true'] { background: #ffc83d; }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <nav id="faces"></nav>
+  </body>
+</html>

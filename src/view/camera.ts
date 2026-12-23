@@ -1,18 +1,23 @@
-import { PerspectiveCamera, Vector3 } from 'three';
+import { PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { easeInOut, type Timeline } from '../fx/timeline';
 import { BOARD_HALF_X, BOARD_HALF_Z } from './layout';
 
 /** Góc nghiêng so với mặt bàn. */
-const PLAY_ANGLE = (55 * Math.PI) / 180;
+const PLAY_ANGLE = (49 * Math.PI) / 180;
+/** Giới hạn khi người chơi tự xoay. */
+const LOWEST = (24 * Math.PI) / 180;
+const WIDEST = (60 * Math.PI) / 180;
 const TOP_ANGLE = Math.PI / 2;
-const PLAY_FOV = 32;
+const PLAY_FOV = 35;
 /** Góc cận của cảnh ăn quân: ống kính rộng, thấp, cho có lực. */
 const ACTION_FOV = 50;
 const ACTION_ANGLE = (33 * Math.PI) / 180;
 /** Khối phải luôn thấy trọn: bàn cờ, và quân đứng ở hàng xa nhất. */
 const CORNERS = [-1, 1].flatMap((x) =>
-  ([[-1, 0.75], [1, -0.4], [1, 0.3]] as const).map(([z, y]) => new Vector3(x * (BOARD_HALF_X + 0.2), y, z * (BOARD_HALF_Z + 0.2))),
+  ([[-1, 0.75], [1, -0.4], [1, 0.3]] as const).map(([z, y]) => new Vector3(x * (BOARD_HALF_X + 0.4), y, z * (BOARD_HALF_Z + 0.4))),
 );
+
+const UP = new Vector3(0, 1, 0);
 
 export interface Region {
   x: number;
@@ -26,9 +31,11 @@ export interface Region {
  * tức khoảng trống giữa các thẻ và nút của giao diện.
  */
 export class BoardCamera {
-  readonly camera = new PerspectiveCamera(PLAY_FOV, 1, 1, 200);
+  readonly camera = new PerspectiveCamera(PLAY_FOV, 1, 1, 900);
   topView = false;
   private angle = PLAY_ANGLE;
+  /** Góc xoay quanh bàn cờ, 0 là ngồi ngay sau quân Đỏ. */
+  private yaw = 0;
   /** 0 ở góc chơi, 1 ở góc cận. */
   close = 0;
   private readonly rest = new PerspectiveCamera();
@@ -41,7 +48,7 @@ export class BoardCamera {
 
   /** 0 ở góc chơi, 1 khi nhìn thẳng từ trên. */
   get topness(): number {
-    return (this.angle - PLAY_ANGLE) / (TOP_ANGLE - PLAY_ANGLE);
+    return Math.max(0, (this.angle - PLAY_ANGLE) / (TOP_ANGLE - PLAY_ANGLE));
   }
 
   resize(canvasWidth: number, canvasHeight: number, region: Region): void {
@@ -54,11 +61,21 @@ export class BoardCamera {
     this.timeline.finish();
     this.topView = top;
     const from = this.angle;
+    const turned = this.yaw;
     const to = top ? TOP_ANGLE : PLAY_ANGLE;
     this.timeline.add(duration, (t) => {
       this.angle = from + (to - from) * easeInOut(t);
+      this.yaw = turned * (1 - easeInOut(t));
       this.fit();
     });
+  }
+
+  /** Người chơi kéo để xoay quanh bàn cờ (radian). Ở góc nhìn từ trên thì không xoay. */
+  orbit(turn: number, tilt: number): void {
+    if (this.topView || this.close > 0) return;
+    this.yaw = Math.min(WIDEST, Math.max(-WIDEST, this.yaw + turn));
+    this.angle = Math.min(PLAY_ANGLE + 0.25, Math.max(LOWEST, this.angle + tilt));
+    this.fit();
   }
 
   /** Rung máy, tắt dần. Hết rung thì máy về đúng chỗ cũ. */
@@ -149,8 +166,11 @@ export class BoardCamera {
       targetZ -= (((minY + maxY) / 2) * distance * slope) / Math.sin(angle);
       distance *= Math.max(maxX, (maxY - minY) / 2);
     }
-    this.rest.position.copy(camera.position);
-    this.rest.quaternion.copy(camera.quaternion);
+    // Xoay quanh trục đứng giữa bàn. Góc bàn chìa ra khi nhìn chéo nên lùi thêm một chút
+    const spin = new Quaternion().setFromAxisAngle(UP, this.yaw);
+    const room = 1 + 0.16 * Math.sin(this.yaw) ** 2;
+    this.rest.position.copy(camera.position).multiplyScalar(room).applyQuaternion(spin);
+    this.rest.quaternion.copy(camera.quaternion).premultiply(spin);
     this.apply();
   }
 }

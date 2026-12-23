@@ -15,19 +15,20 @@ import { EffectPool } from './fx/effects';
 import { Timeline } from './fx/timeline';
 import { Hud, type Opponent } from './ui/hud';
 import { SIDE_NAMES, reasonText, resultText, turnText } from './ui/messages';
-import { createBoardMesh } from './view/boardMesh';
 import { BoardCamera } from './view/camera';
-import { listenForTaps } from './view/input';
+import { listenForInput } from './view/input';
 import { Markers } from './view/markers';
 import { PieceLayer } from './view/pieceLayer';
 import { createPieceFactory } from './view/pieces/factory';
-import { createScenery } from './view/scenery';
 import { Stage } from './view/scene';
+import { createWorld, type WorldAssets } from './view/world';
 
 const MOVE_MS = 320;
 const CHECK_MS = 850;
 const SHAKE_MS = 420;
 const CAMERA_MS = 450;
+/** Kéo 1 px thì xoay chừng này radian. */
+const ORBIT_SPEED = 0.006;
 /** Máy đi nhanh mấy cũng chờ chừng này để người chơi kịp thấy nước của mình. */
 const MIN_REPLY_MS = 600;
 /** Chờ xem nước cuối đã. Hiện ngay thì cú chạm vừa rồi sẽ bấm trúng nút trên bảng. */
@@ -66,12 +67,12 @@ export class Game {
   private notations: string[] = [];
   private firstSide: Side = this.board.side;
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, world: WorldAssets) {
     const element = (id: string) => document.getElementById(id)!;
     this.camera = new BoardCamera(this.timeline);
-    this.stage = new Stage(canvas, element('region'), this.camera, this.timeline, () => this.reducedMotion.matches, this.createPiece);
+    this.stage = new Stage(canvas, element('region'), this.camera, this.timeline, () => this.reducedMotion.matches, this.createPiece, world);
     this.effects.warmUp();
-    this.stage.add(createScenery(this.stage.time), createBoardMesh(this.stage.time), this.markers.root, this.pieces.root, this.effects.root);
+    this.stage.add(createWorld(world, this.stage.time), this.markers.root, this.pieces.root, this.effects.root);
     this.comic = new ComicText(element('impact'), element('banner'), this.timeline, this.stage.toScreen);
     this.theatre = {
       timeline: this.timeline,
@@ -85,7 +86,10 @@ export class Game {
       undo: () => this.undo(),
       toggleTopView: () => this.toggleTopView(),
     });
-    listenForTaps(canvas, this.camera.camera, (sq) => this.tap(sq));
+    listenForInput(canvas, this.camera.camera, (sq) => this.tap(sq), (dx, dy) => {
+      this.camera.orbit(-dx * ORBIT_SPEED, dy * ORBIT_SPEED);
+      this.stage.invalidate();
+    });
     this.newGame('human');
     this.hud.askNewGame(false);
   }

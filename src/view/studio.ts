@@ -1,10 +1,11 @@
-import { PMREMGenerator, type Scene, type WebGLRenderer } from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EquirectangularReflectionMapping, PMREMGenerator, type Scene, type Texture, type WebGLRenderer } from 'three';
 
-/** Ánh phản chiếu cho ngà, ngọc và đồng. Cảnh nền kiểu toon không bị ảnh hưởng. */
-export function addReflections(renderer: WebGLRenderer, scene: Scene, strength: number): void {
+/** Ảnh toàn cảnh chụp từ giữa bàn cờ, dùng làm ánh sáng trời và phản chiếu trên quân cờ, mặt gỗ. */
+export function addReflections(renderer: WebGLRenderer, scene: Scene, panorama: Texture): void {
+  panorama.mapping = EquirectangularReflectionMapping;
   const generator = new PMREMGenerator(renderer);
-  scene.environment = generator.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = strength;
+  scene.environment = generator.fromEquirectangular(panorama).texture;
+  scene.environmentIntensity = 4; // ảnh lưu độ sáng chia 4
   generator.dispose();
+  panorama.dispose();
 }

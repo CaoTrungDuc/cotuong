@@ -1,5 +1,5 @@
 import {
-  DirectionalLight, HemisphereLight, PCFShadowMap, Scene, Vector3, WebGLRenderer, type IUniform, type Object3D,
+  AgXToneMapping, Color, DirectionalLight, Fog, PCFShadowMap, Scene, Vector3, WebGLRenderer, type IUniform, type Object3D,
 } from 'three';
 import type { Timeline } from '../fx/timeline';
 import type { Piece } from '../engine/types';
@@ -8,6 +8,7 @@ import { MangaPass } from './mangaPass';
 import type { PieceActor } from './pieces/actor';
 import { pieceGlyphs, pieceUniforms } from './pieces/factory';
 import { addReflections } from './studio';
+import { SUN, type WorldAssets } from './world';
 
 /** Khi chỉ có quân nhún nhảy và nước chảy thì vẽ chừng 30 hình/giây là đủ, đỡ nóng máy. */
 const IDLE_FRAME_MS = 30;
@@ -29,23 +30,29 @@ export class Stage {
     private readonly timeline: Timeline,
     private readonly still: () => boolean,
     create: (piece: Piece) => PieceActor,
+    world: WorldAssets,
   ) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.setClearColor('#4a3580');
+    this.renderer.toneMapping = AgXToneMapping;
+    this.renderer.toneMappingExposure = 1.35;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false; // chỉ dựng lại bóng khi có quân di chuyển
-    addReflections(this.renderer, this.scene, 0.5);
+    addReflections(this.renderer, this.scene, world.textures.env);
+    this.scene.background = world.textures.sky;
+    this.scene.backgroundIntensity = 2;
+    this.scene.fog = new Fog('#f0cba6', 45, 330);
     this.manga = new MangaPass(create, this.scene.environment, pieceGlyphs());
 
-    const sun = new DirectionalLight('#ffe3bd', 2.7);
-    sun.position.set(-6, 12, 5);
+    const sun = new DirectionalLight(new Color(1, 0.8, 0.58), 4.2);
+    sun.position.copy(SUN).multiplyScalar(16);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.normalBias = 0.03;
+    sun.shadow.radius = 2.5;
     Object.assign(sun.shadow.camera, { left: -7.5, right: 7.5, top: 8.5, bottom: -8.5, near: 1, far: 30 });
-    this.scene.add(sun, new HemisphereLight('#fff4ff', '#a883e8', 1.25));
+    this.scene.add(sun);
 
     const observer = new ResizeObserver(() => this.resize());
     observer.observe(canvas);

@@ -1,4 +1,4 @@
-import { DirectionalLight, HemisphereLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { AgXToneMapping, Color, DirectionalLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makePiece, type PieceType, type Side } from './engine/types';
 import { loadHanFont } from './view/materials';
@@ -6,21 +6,24 @@ import { FACES, type Face, type PieceActor } from './view/pieces/actor';
 import { createPieceFactory } from './view/pieces/factory';
 import { loadStatues } from './view/pieces/statue';
 import { addReflections } from './view/studio';
+import { SUN, loadWorld } from './view/world';
 
 /** Trang xem quân: kéo để xoay, bấm để đổi biểu cảm. */
 const FACE_NAMES: Record<Face, string> = { normal: 'Thường', fierce: 'Hăng', panic: 'Hoảng', dizzy: 'Choáng', smug: 'Đắc ý' };
 
-await Promise.all([loadHanFont(), loadStatues()]);
+const [world] = await Promise.all([loadWorld(), loadHanFont(), loadStatues()]);
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const renderer = new WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.setClearColor('#4a3c78');
+renderer.setClearColor('#6d6a66');
+renderer.toneMapping = AgXToneMapping;
+renderer.toneMappingExposure = 1.35;
 const scene = new Scene();
-const sun = new DirectionalLight('#fff0d8', 2.6);
-sun.position.set(-4, 8, 5);
-scene.add(sun, new HemisphereLight('#ffffff', '#c9a7ff', 1.3));
+const sun = new DirectionalLight(new Color(1, 0.8, 0.58), 4.2);
+sun.position.copy(SUN);
+scene.add(sun);
 
-addReflections(renderer, scene, 0.5);
+addReflections(renderer, scene, world.textures.env);
 
 const create = createPieceFactory();
 const actors: PieceActor[] = [];

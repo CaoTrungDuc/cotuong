@@ -7,6 +7,8 @@ export const squareZ = (sq: Square): number => rowOf(sq) - (ROWS - 1) / 2;
 /** Mép bàn tính từ tâm. */
 export const BOARD_HALF_X = 4.62;
 export const BOARD_HALF_Z = 5.12;
+/** Bề rộng viền khảm quanh mặt chơi. */
+export const BOARD_FRAME = 0.5;
 
 /** Giao điểm gần nhất với một điểm trên mặt bàn, hoặc null nếu ngoài bàn. */
 export function nearestSquare(x: number, z: number): Square | null {

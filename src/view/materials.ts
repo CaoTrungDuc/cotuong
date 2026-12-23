@@ -1,7 +1,4 @@
-import {
-  CanvasTexture, DataTexture, MeshToonMaterial, NearestFilter, RedFormat, SRGBColorSpace,
-  type ColorRepresentation,
-} from 'three';
+import { CanvasTexture, SRGBColorSpace } from 'three';
 import hanFontUrl from '../assets/co-tuong-han.woff2?url';
 
 export const HAN_FONT = 'Co Tuong Han';
@@ -10,15 +7,6 @@ export const HAN_FONT = 'Co Tuong Han';
 export async function loadHanFont(): Promise<void> {
   const face = new FontFace(HAN_FONT, `url(${hanFontUrl})`);
   document.fonts.add(await face.load());
-}
-
-/** Ba bậc sáng kiểu anime. */
-const toonSteps = new DataTexture(new Uint8Array([128, 205, 255]), 3, 1, RedFormat);
-toonSteps.minFilter = toonSteps.magFilter = NearestFilter;
-toonSteps.needsUpdate = true;
-
-export function toon(color: ColorRepresentation, map: CanvasTexture | null = null): MeshToonMaterial {
-  return new MeshToonMaterial({ color, map, gradientMap: toonSteps });
 }
 
 export function canvasTexture(

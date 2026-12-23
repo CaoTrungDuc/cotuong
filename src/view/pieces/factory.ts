@@ -25,7 +25,7 @@ const FINISHES: Record<Side, Finish[]> = {
 
 const STAND = `
 if (shade.z > 1.5) transformed.y -= 0.06 * uStand;
-else if (shade.z > 0.5) transformed = mix(vec3(0.0, 0.08, 0.0), transformed, uStand);
+else if (shade.z > 0.5) transformed = mix(vec3(0.0, 0.08, 0.0), vec3(0.0, 0.18, 0.0) + (transformed - vec3(0.0, 0.18, 0.0)) * 1.12, uStand);
 `;
 function standing<T extends Material>(material: T, key: string, extra?: (shader: WebGLProgramParametersWithUniforms) => void): T {
   material.onBeforeCompile = (shader) => {
@@ -130,7 +130,7 @@ function createContact(): Mesh {
         gl_Position = projectionMatrix * viewMatrix * world;
       }`,
     fragmentShader: `varying vec2 vAt; varying float vLift;
-      void main() { gl_FragColor = vec4(0.03, 0.015, 0.01, 0.8 * smoothstep(0.92, 0.5, length(vAt)) / (1.0 + vLift * 7.0)); }`,
+      void main() { gl_FragColor = vec4(0.03, 0.015, 0.01, 0.6 * smoothstep(0.86, 0.5, length(vAt)) / (1.0 + vLift * 7.0)); }`,
   }));
 }
 
@@ -150,7 +150,7 @@ export function createPieceFactory(): (piece: Piece) => PieceActor {
     root.customDepthMaterial = depthMaterial;
     const mood = new Sprite(emotes.panic);
     mood.scale.setScalar(0.5);
-    mood.position.set(0.24, 1.2, 0);
+    mood.position.set(0.24, 1.32, 0);
     mood.renderOrder = 2;
     mood.visible = false;
     root.add(mood, contact.clone());

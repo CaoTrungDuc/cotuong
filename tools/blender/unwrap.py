@@ -12,6 +12,7 @@ import numpy as np
 from PIL import Image
 
 CELL = 1024
+PLAIN = 3  # số khối đầu tiên thuộc phần đế, xem `all` trong bake.ts
 folder, stage = sys.argv[1:3]
 
 
@@ -33,9 +34,18 @@ def unwrap(kind):
     bpy.context.view_layer.objects.active = o
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=.003, area_weight=.4)
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=.003, area_weight=0)
     bpy.ops.object.mode_set(mode='OBJECT')
+    # Đế tròn chỉ cần ít điểm ảnh, thu nhỏ rồi xếp lại để nhường chỗ cho tượng
     uv = np.empty(len(o.data.loops) * 2, np.float32)
+    o.data.uv_layers.active.data.foreach_get('uv', uv)
+    base = sum(len(p['faces']) for p in parts[:PLAIN])
+    uv[:base * 2] *= .3
+    o.data.uv_layers.active.data.foreach_set('uv', uv)
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.uv.select_all(action='SELECT')
+    bpy.ops.uv.pack_islands(rotate=False, margin=.003)
+    bpy.ops.object.mode_set(mode='OBJECT')
     o.data.uv_layers.active.data.foreach_get('uv', uv)
     uv.tofile(f'{folder}/{kind}.uv')
 

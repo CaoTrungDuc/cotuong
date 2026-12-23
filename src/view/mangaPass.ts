@@ -68,8 +68,8 @@ vec3 panel(sampler2D shot, vec2 p, vec2 centre, vec3 ink[3], vec2 cell, float se
     vec3 c = pow(max(body.rgb / body.a, 0.0), vec3(0.4545));
     // Bớt sắc độ rồi rắc chấm lưới vào vùng tối cho ra nét in truyện tranh
     float light = max(c.r, max(c.g, c.b));
-    float flat3 = light < 0.38 ? 0.26 : light < 0.68 ? 0.6 : 0.98;
-    c = c / max(light, 0.001) * mix(light, flat3, 0.62);
+    float flat3 = 0.26 + 0.34 * smoothstep(0.28, 0.46, light) + 0.38 * smoothstep(0.54, 0.76, light);
+    c = c / max(light, 0.001) * mix(light, flat3, 0.4);
     c = mix(c, ink[2], 0.5 * dots(p * 1.4, 0.55 * (1.0 - smoothstep(0.3, 0.72, light))));
     c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), c, 1.25);
     color = mix(color, clamp(c, 0.0, 1.0), body.a);
@@ -84,8 +84,15 @@ void main() {
 
   // Khung va chạm: cả cảnh rút còn hai màu trong một khoảnh khắc
   if (uImpact > 0.5) {
-    vec3 c = pow(texture(uA, vUv).rgb, vec3(0.4545));
-    float lit = step(0.52, dot(c, vec3(0.35, 0.5, 0.15)));
+    // Nhoè dần khi xa điểm va chạm, để vân gỗ và lá cây không thành nét vụn
+    vec3 c = texture(uA, vUv).rgb;
+    float blur = 0.003 + 0.02 * smoothstep(0.12, 0.6, length(p - uFocus));
+    for (int i = 0; i < 16; i++) {
+      float a = float(i) * 2.4;
+      c += min(texture(uA, vUv + vec2(cos(a), sin(a)) * blur * sqrt((float(i) + 0.5) / 16.0) * unit / uRes).rgb, vec3(1.5));
+    }
+    c = pow(c / 17.0, vec3(0.4545));
+    float lit = smoothstep(0.5, 0.54, dot(c, vec3(0.35, 0.5, 0.15)));
     lit = mix(lit, 1.0 - lit, spikes(p - uFocus, 70.0, 0.34, uStep));
     result = vec4(mix(mine[2] * 0.6, vec3(1.0, 0.96, 0.86), lit), 1.0);
     return;
@@ -138,12 +145,12 @@ export class MangaPass {
     for (const key of [1, -1]) {
       const scene = new Scene();
       scene.environment = reflections;
-      scene.environmentIntensity = 0.45;
-      const sun = new DirectionalLight('#fff2dc', 3.2);
+      scene.environmentIntensity = 3;
+      const sun = new DirectionalLight('#fff2dc', 3);
       sun.position.set(-3 * key, 4, 3);
-      const back = new DirectionalLight(key > 0 ? '#ffb070' : '#7fe8ff', 2.4);
+      const back = new DirectionalLight(key > 0 ? '#ffb070' : '#7fe8ff', 2);
       back.position.set(4 * key, 2, -3);
-      scene.add(sun, back, new AmbientLight('#d9c8ff', 0.5));
+      scene.add(sun, back, new AmbientLight('#d9c8ff', 0.3));
       this.closeups.push({ scene, camera: new PerspectiveCamera(28, 1, 0.1, 30), actors: new Map(), current: null });
     }
     this.quad = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({

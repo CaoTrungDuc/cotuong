@@ -15,9 +15,9 @@
 
 | Việc | Chọn | Lý do |
 |---|---|---|
-| Dáng quân | Chibi đứng trên đĩa tròn có chữ Hán | Vui mắt mà người chơi cờ vẫn nhận ra quân |
-| Màu | Tô mảng kiểu anime, nhiều màu | Khác hẳn bản cờ vua đen trắng đỏ |
-| Model | Dựng bằng code Three.js | Nhẹ, dễ sửa bằng prompt, không cần Blender |
+| Dáng quân | Tượng chạm đứng trên đế tròn; chữ Hán hiện khi nhìn từ trên | Đẹp như bộ cờ thật, vẫn có góc nhìn quen cho người chơi cờ |
+| Màu | Vật liệu thật: ngà, sơn son, vàng đối ngọc, men lam, bạc | Khung truyện anime khi ăn quân nổi hơn trên nền thật |
+| Model | Script nặn tượng và script Blender, ánh sáng cảnh nền tính sẵn | Vẫn sinh từ code, đẹp gần như ảnh dựng mà máy yếu vẽ được |
 | Hoạt ảnh | Theo quân tấn công (7), ghép với phản ứng của quân thua (4) | Có 28 tổ hợp mà không phải làm từng cặp |
 
 ## 2. Cấu trúc thư mục
@@ -37,7 +37,7 @@ src/
     camera.ts       Góc máy, rung, cắt cảnh
     boardMesh.ts    Bàn cờ 3D
     pieces/         Mỗi loại quân một file, cùng một interface
-    materials.ts    Toon material, viền, texture chữ Hán
+    materials.ts    Texture chữ Hán và ký hiệu cảm xúc
     input.ts        Chạm, chuột, chọn quân
   fx/
     timeline.ts     Bộ chạy hoạt ảnh nhỏ
@@ -97,20 +97,20 @@ Phần lặp nước là bản rút gọn, chưa xét luật đuổi quân dai c
 - Xung quanh là đảo nhỏ trên mây, bên Đỏ và bên Đen có cờ trại riêng.
 
 ### Quân cờ
-Mỗi quân gồm đĩa tròn có chữ Hán và nhân vật chibi bên trên. Đầu to bằng nửa người. Mỗi loại phải nhận ra được chỉ bằng **bóng dáng**.
+Mỗi quân gồm đế tròn và tượng bên trên. Chữ Hán nằm trên mặt đế, chỉ hiện khi nhìn từ trên. Mỗi loại phải nhận ra được chỉ bằng **bóng dáng**.
 
 | Quân | Tạo hình | Nét hài |
 |---|---|---|
 | Tướng | Bụng tròn, mũ cao, áo choàng | Ngồi ghế, vuốt râu, hoảng khi bị chiếu |
 | Sĩ | Gầy, mũ quan, cầm quạt | Lúc nào cũng nheo mắt |
 | Tượng | Voi con mập, tai to | Hay ngủ gật |
-| Mã | Ngựa chibi, bờm dựng | Nhún nhảy không yên |
+| Mã | Ngựa chồm, bờm tết | Nhún nhảy không yên |
 | Xe | Chiến xa hai bánh có mặt | Rung như đang nổ máy |
 | Pháo | Khẩu pháo lùn, mắt trên nòng | Tự giật mình khi bắn |
 | Tốt | Lính nhỏ, nón rộng, giáo ngắn | Run nhưng vẫn cố hăng |
 
-- **Phân biệt phe:** không chỉ bằng màu. Đỏ mặc sáng, đĩa gỗ sáng. Đen mặc tối, đĩa gỗ tối. Chữ Hán hai bên cũng khác nhau.
-- **Chất liệu:** `MeshToonMaterial` 3 bậc sáng, viền bằng mesh lật mặt.
+- **Phân biệt phe:** không chỉ bằng màu. Đỏ là ngà và sơn son. Đen là ngọc và men lam. Chữ Hán hai bên cũng khác nhau.
+- **Chất liệu:** PBR, chi tiết chạm khắc nướng vào ảnh pháp tuyến và ảnh hốc tối.
 - **Biểu cảm:** mắt miệng là texture vẽ bằng canvas, đổi được: thường, hăng, hoảng, choáng (mắt xoáy), đắc ý.
 - **Chữ Hán:** vẽ bằng canvas, font chỉ chứa 14 chữ quân cờ và 4 chữ trên sông.
 

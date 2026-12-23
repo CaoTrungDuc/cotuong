@@ -10,9 +10,9 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { move, spin, union, drum, type Sdf } from './sdf.ts';
+import { move, spin, union, type Sdf } from './sdf.ts';
 import { polygonise, simplify } from './mesh.ts';
-import { MEDAL, PATTERN, PEDESTAL, ROLE, STATUES, type Part } from './statues.ts';
+import { PATTERN, PEDESTAL, ROLE, STATUES, type Part } from './statues.ts';
 
 const GRID = 0.0085;
 /** Số tam giác giữ lại trên mỗi đơn vị diện tích tương đối. */
@@ -56,10 +56,8 @@ function plan(type: number) {
     x -= shift[0]; y -= shift[1]; z -= shift[2];
     return [c * x - s * z, y, s * x + c * z];
   };
-  const medalRim = move(spin(union(drum([0, 0, 0], MEDAL.radius + 0.02, 0.022, 0.012)), [Math.PI / 2 + MEDAL.tilt, 0, 0]), MEDAL.at);
   const all: { part: Part; sdf: Sdf; stand: number; own: boolean }[] = [
     ...PEDESTAL.map((part) => ({ part, sdf: part.sdf, stand: STAND.base, own: false })),
-    { part: { sdf: medalRim, role: 'trim' }, sdf: medalRim, stand: STAND.statue, own: false },
     ...parts.map((part) => ({ part, sdf: pose(part.sdf), stand: STAND.statue, own: true })),
   ];
   return { all, local, whole: union(...all.map((p) => p.sdf)) };
@@ -136,15 +134,11 @@ function finish(type: number): void {
     }
   }
 
-  // Hai miếng chữ Hán: huy hiệu nghiêng và mặt đế khi nhìn từ trên
-  for (const [stand, radius, tilt, at] of [[STAND.statue, MEDAL.radius, MEDAL.tilt, MEDAL.at], [STAND.top, 0.385, -Math.PI / 2, [0, 0.184, 0]]] as const) {
-    const up = [Math.cos(tilt), Math.sin(tilt)], n = [0, -Math.sin(tilt), Math.cos(tilt)];
-    const lift = stand === STAND.statue ? 0.0235 : 0;
-    const put = (a: number, b: number) => vertex([at[0] + a * radius, at[1] + b * radius * up[0]! + n[1]! * lift, at[2] + b * radius * up[1]! + n[2]! * lift, ...n, 1, (a + 1) / 2, (b + 1) / 2, ROLE.skin, PATTERN.glyph, stand, 0, 0]);
-    for (let i = 0; i < 28; i++) {
-      const [p, q] = [i, i + 1].map((k) => (k / 28) * 2 * Math.PI) as [number, number];
-      indices.push(put(0, 0), put(Math.cos(p), Math.sin(p)), put(Math.cos(q), Math.sin(q)));
-    }
+  // Chữ Hán trên mặt đế, chỉ hiện khi nhìn từ trên
+  const put = (x: number, y: number) => vertex([x * 0.385, 0.184, -y * 0.385, 0, 1, 0, 1, (x + 1) / 2, (y + 1) / 2, ROLE.skin, PATTERN.glyph, STAND.top, 0, 0]);
+  for (let i = 0; i < 28; i++) {
+    const [p, q] = [i, i + 1].map((k) => (k / 28) * 2 * Math.PI) as [number, number];
+    indices.push(put(0, 0), put(Math.cos(p), Math.sin(p)), put(Math.cos(q), Math.sin(q)));
   }
 
   const height = Math.max(...vertices.map((v) => v[1]!));

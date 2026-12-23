@@ -130,7 +130,7 @@ function advisor(): Part[] {
     { sdf: put(union(
       both(ellipsoid([0, 0.05, -0.02], [0.128, 0.11, 0.128]), above(0.05)), drum([0, 0.085, -0.02], 0.126, 0.035),
       blend(0.02, box([0, 0.16, -0.06], [0.085, 0.07, 0.06], 0.025), box([0, 0.12, -0.02], [0.095, 0.03, 0.09], 0.02)),
-      mirror(spin(ellipsoid([0.255, 0.1, -0.09], [0.125, 0.036, 0.01]), [0, 0, 0.12], [0.13, 0.1, -0.09])),
+      mirror(spin(blend(0.015, limb([0.08, 0.1, -0.07], [0.2, 0.1, -0.09], 0.014, 0.01), ellipsoid([0.255, 0.1, -0.09], [0.125, 0.036, 0.012])), [0, 0, 0.12], [0.13, 0.1, -0.09])),
     )), role: 'dark', detail: 1.2 },
     { sdf: put(union(ring([0, 0.058, -0.02], 0.128, 0.011), ball([0, 0.095, 0.105], 0.02))), role: 'trim' },
   ];
@@ -284,13 +284,11 @@ function soldier(): Part[] {
 }
 
 export const STATUES: Record<number, Statue> = {
-  1: { turn: 0, shift: [0, 0.18, -0.1], parts: general() },
-  2: { turn: 0, shift: [0, 0.18, -0.09], parts: advisor() },
-  3: { turn: 0.5, shift: [-0.05, 0.18, -0.12], parts: elephant() },
-  4: { turn: 0.7, shift: [-0.03, 0.18, -0.08], parts: horse() },
-  5: { turn: 0.35, shift: [0, 0.18, -0.1], parts: chariot() },
-  6: { turn: -0.6, shift: [0, 0.18, -0.1], parts: cannon() },
-  7: { turn: 0, shift: [0, 0.18, -0.12], parts: soldier() },
+  1: { turn: 0, shift: [0, 0.18, -0.04], parts: general() },
+  2: { turn: 0, shift: [0, 0.18, -0.02], parts: advisor() },
+  3: { turn: 0.5, shift: [-0.03, 0.18, -0.03], parts: elephant() },
+  4: { turn: 0.7, shift: [0, 0.18, 0], parts: horse() },
+  5: { turn: 0.35, shift: [0, 0.18, -0.02], parts: chariot() },
+  6: { turn: -0.6, shift: [0, 0.18, 0], parts: cannon() },
+  7: { turn: 0, shift: [0, 0.18, -0.03], parts: soldier() },
 };
-/** Huy hiệu chữ Hán nghiêng trước đế. */
-export const MEDAL = { at: [0, 0.305, 0.345] as V3, tilt: -0.85, radius: 0.195 };

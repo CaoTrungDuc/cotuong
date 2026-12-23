@@ -1,5 +1,5 @@
 import {
-  AgXToneMapping, Color, DirectionalLight, Fog, PCFShadowMap, Scene, Vector3, WebGLRenderer, type IUniform, type Object3D,
+  ACESFilmicToneMapping, Color, DirectionalLight, Fog, PCFShadowMap, Scene, Vector3, WebGLRenderer, type IUniform, type Object3D,
 } from 'three';
 import type { Timeline } from '../fx/timeline';
 import type { Piece } from '../engine/types';
@@ -34,8 +34,8 @@ export class Stage {
   ) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.toneMapping = AgXToneMapping;
-    this.renderer.toneMappingExposure = 1.35;
+    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 0.95;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false; // chỉ dựng lại bóng khi có quân di chuyển

@@ -191,7 +191,7 @@ def furniture():
     tuft((-2.9, 7.7, GROUND + .95), .55, 16, .8, SHRUB, .7)
     tuft((2.9, 7.7, GROUND + .95), .55, 16, .8, SHRUB, .7)
     for x, y in ((0, -7.6), (6.9, 2.6), (6.9, -1.8)):
-        lathe('stool', [(.3, 0), (.36, .05), (.44, .3), (.44, .48), (.36, .74), (.32, .78), (.02, .79)], (x, y, GROUND), 'blueware', 32)
+        lathe('stool', [(.3, 0), (.34, .02), (.34, .09), (.31, .11), (.42, .27), (.45, .4), (.42, .53), (.31, .69), (.34, .71), (.34, .78), (.32, .8), (.28, .8), (.27, .78), (.02, .78)], (x, y, GROUND), 'blueware', 32)
 
 
 def garden():
@@ -235,7 +235,7 @@ def hill():
         x, y = np.cos(a) * r, np.sin(a) * r
         z = GROUND - .55 - 2.6 * smooth(0, .5, t) - 11.5 * smooth(.42, 1, t) + 1.5 * fbm(x * .3, y * .3, 0, 5, 8) * smooth(0, .25, t)
         verts += list(zip(x, y, z))
-    o = mesh('hill', verts, sheet(rows, n, False), 'cliff')
+    o = mesh('hill', verts, [f[::-1] for f in sheet(rows, n, False)], 'cliff')
     unwrap(o, rows, n, 0, 0, 1, 1)
     # Bụi rậm phủ sườn
     for _ in range(150):
@@ -263,10 +263,11 @@ def karst(i, x, y, r, h):
     verts = []
     for k in range(rows):
         t = k / (rows - 1)
-        body = (1 - t ** 2.6) ** .62 * (1 - .28 * t) * (.9 + .1 * smooth(0, .08, t))
+        blunt, taper = 2 + 2.6 * (i * .618 % 1), .1 + .4 * (i * .382 % 1)
+        body = (1 - t ** blunt) ** .6 * (1 - taper * t) * (.9 + .1 * smooth(0, .08, t))
         cx, cy = np.cos(a), np.sin(a)
-        lobes = 1 + .34 * fbm(cx * 1.2 + i * 5, cy * 1.2, t * .9, 3, i) + .3 * fbm(cx * 2.6 + i, cy * 2.6, t * 1.7, 4, i + 50)
-        tall = h * (1 + .3 * fbm(cx * .8 + i * 2, cy * .8, 0, 2, i + 9) * smooth(.3, 1, t) * (1 - t))
+        lobes = 1 + .34 * fbm(cx * 1.2 + i * 5, cy * 1.2, t * .9, 3, i) + .3 * fbm(cx * 2.6 + i, cy * 2.6, t * 1.7, 4, i + 50) - .16 * (1 - np.abs(noise(cx * 5 + i, cy * 5, t * .8, i + 70))) ** 3
+        tall = h * (1 + .75 * fbm(cx * 1.1 + i * 2, cy * 1.1, 0, 3, i + 9) * smooth(.3, 1, t) * (1 - t))
         rr = r * body * lobes
         verts += list(zip(x + cx * rr, y + cy * rr * .85, WATER - .6 + t * tall + .5 * fbm(cx * 3, cy * 3, t * 6 + i, 3, 2) * (1 - t)))
     o = mesh('karst', verts, sheet(rows, n, False), 'cliff')

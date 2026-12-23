@@ -1,4 +1,4 @@
-import { AgXToneMapping, Color, DirectionalLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, Color, DirectionalLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makePiece, type PieceType, type Side } from './engine/types';
 import { loadHanFont } from './view/materials';
@@ -16,8 +16,8 @@ const canvas = document.getElementById('view') as HTMLCanvasElement;
 const renderer = new WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setClearColor('#6d6a66');
-renderer.toneMapping = AgXToneMapping;
-renderer.toneMappingExposure = 1.35;
+renderer.toneMapping = ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.95;
 const scene = new Scene();
 const sun = new DirectionalLight(new Color(1, 0.8, 0.58), 4.2);
 sun.position.copy(SUN);

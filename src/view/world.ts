@@ -123,7 +123,7 @@ function createPaving(map: Texture, lightMap: Texture): Mesh {
 function createBoard(t: WorldAssets['textures']): Mesh {
   const geometry = new PlaneGeometry((BOARD_HALF_X + BOARD_FRAME) * 2, (BOARD_HALF_Z + BOARD_FRAME) * 2).rotateX(-Math.PI / 2);
   const mesh = new Mesh(geometry, new MeshStandardMaterial({
-    map: t.boardColor, normalMap: t.boardNormal, aoMap: t.boardOrm, roughnessMap: t.boardOrm, metalnessMap: t.boardOrm, metalness: 1, roughness: 1,
+    map: t.boardColor, normalMap: t.boardNormal, aoMap: t.boardOrm, roughnessMap: t.boardOrm, metalnessMap: t.boardOrm, metalness: 0.7, roughness: 1,
   }));
   mesh.receiveShadow = true;
   return mesh;

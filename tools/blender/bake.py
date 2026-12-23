@@ -1,7 +1,7 @@
 """
 Nướng ánh sáng của cảnh nền rồi xuất cho game. Cần `pip install bpy pillow fonttools brotli`.
   python tools/blender/board_face.py && python tools/blender/foliage.py && python tools/blender/bake.py
-Mỗi phần có thể chạy riêng: python bake.py props | land | light | env | sky | mesh
+Mỗi phần có thể chạy riêng: python bake.py props | hill | karst | light | env | sky | mesh
 """
 import base64
 import json
@@ -38,7 +38,7 @@ def join(objects, drop_large=False):
     bpy.ops.object.select_all(action='DESELECT')
     graph = bpy.context.evaluated_depsgraph_get()
     for o in objects:
-        me = bpy.data.meshes.new_from_object(o.evaluated_get(graph))
+        me = bpy.data.meshes.new_from_object(o.evaluated_get(graph), preserve_all_data_layers=True, depsgraph=graph)
         o.modifiers.clear()
         o.data = me
         o.select_set(True)
@@ -52,6 +52,7 @@ def join(objects, drop_large=False):
         bm = bmesh.new()
         bm.from_mesh(o.data)
         ground = world.GROUND + .002
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)  # trước khi khoét, lúc các khối còn kín
         dead = [f for f in bm.faces if f.calc_area() > 20 or all(v.co.z < ground + .02 for v in f.verts) and f.normal.z < -.9]
         bmesh.ops.delete(bm, geom=dead, context='FACES')
         bm.to_mesh(o.data)
@@ -70,6 +71,7 @@ def bake(scene, o, w, h, samples, kind='COMBINED', margin=10):
     o.select_set(True)
     bpy.context.view_layer.objects.active = o
     scene.cycles.samples = samples
+    scene.cycles.max_bounces = 3
     b = scene.render.bake
     b.margin = margin
     b.use_pass_direct = b.use_pass_indirect = b.use_pass_diffuse = b.use_pass_emit = True
@@ -192,19 +194,19 @@ def run(part):
         encode(bake(scene, o, 2048, 2048, 56), 'bake-props')
         with open('/tmp/co-tuong-props.json', 'w') as f:
             json.dump(pack(o), f)
-    if part == 'land':
-        hill = groups['land'][0]
-        encode(bake(scene, hill, 2048, 512, 64), 'bake-hill')
+    if part == 'hill':
+        encode(bake(scene, bpy.data.objects['hill'], 2048, 512, 64), 'bake-hill')
+    if part == 'karst':
         rock = join(groups['karst'])
         encode(bake(scene, rock, 2048, 2048, 28), 'bake-karst')
     if part == 'light':
-        encode(bake(scene, groups['ground'][0], 1024, 1088, 128, 'DIFFUSE'), 'light-ground', 80, 4)
+        encode(bake(scene, groups['ground'][0], 832, 880, 64, 'DIFFUSE'), 'light-ground', 80, 4)
         for o in groups['ground']:
             o.hide_render = True
         w = world.WATER
         sea = mesh('sea', [(-100, -50, w), (100, -50, w), (100, 150, w), (-100, 150, w)], [(0, 1, 2, 3)], 'soil')
         sea.data.uv_layers.new(name='bake').data.foreach_set('uv', [0, 0, 1, 0, 1, 1, 0, 1])
-        encode(bake(scene, sea, 768, 768, 64, 'DIFFUSE'), 'light-sea', 72, 4)
+        encode(bake(scene, sea, 512, 512, 32, 'DIFFUSE'), 'light-sea', 72, 4)
         encode(paving_tile(), 'paving', 82, 1)
     if part == 'env':
         # Mặt bàn hắt màu gỗ lên quân cờ
@@ -225,8 +227,8 @@ def run(part):
         mesh('far', [(-3000, -3000, w), (3000, -3000, w), (3000, 3000, w), (-3000, 3000, w)], [(0, 1, 2, 3)], sea)
         encode(panorama(scene, (0, 0, 4), '/tmp/co-tuong-sky.exr', 4096, 24), 'sky', 82)
     if part == 'mesh':
-        out = {'leaves': pack(groups['leaves'][0], leaf_light()), 'hill': pack(groups['land'][0]), 'karst': pack(join(groups['karst']))}
-        shrubs = groups['land'][1:]
+        out = {'leaves': pack(groups['leaves'][0], leaf_light()), 'hill': pack(bpy.data.objects['hill']), 'karst': pack(join(groups['karst']))}
+        shrubs = [o for o in groups['land'] if o.name != 'hill']
         o = join(shrubs)
         out['wood'] = pack_plain(o)
         with open('/tmp/co-tuong-props.json') as f:
@@ -257,5 +259,5 @@ if len(sys.argv) > 1:
     for name in sys.argv[1:]:
         run(name)
 else:
-    for name in ('props', 'land', 'light', 'env', 'sky', 'mesh'):
+    for name in ('props', 'hill', 'karst', 'light', 'env', 'sky', 'mesh'):
         subprocess.run([sys.executable, __file__, name], check=True)

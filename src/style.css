@@ -1,0 +1,96 @@
+:root {
+  --ink: #2b2330;
+  --paper: #fffaf0;
+  --red: #d0312d;
+  --black: #3a2a2c;
+  --go: #1d8a6b;
+  font-family: ui-rounded, 'Nunito', 'Segoe UI', system-ui, sans-serif;
+  color: var(--ink);
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+
+body {
+  height: 100dvh;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) auto auto / minmax(0, 1fr);
+  grid-template-areas: 'head' 'board' 'moves' 'nav';
+  gap: 8px;
+  padding: max(10px, env(safe-area-inset-top)) 10px max(12px, env(safe-area-inset-bottom));
+  background: linear-gradient(#a9dcd8, #e4f1dc 55%, #fbe6c2);
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+header { grid-area: head; display: flex; gap: 8px; align-items: center; min-height: 40px; }
+#turn, #check { padding: 7px 16px; border-radius: 99px; font-weight: 800; font-size: 17px; color: #fff; }
+#turn { background: var(--red); }
+#turn[data-side='1'] { background: var(--black); }
+#check { background: #ffb02e; color: var(--ink); }
+
+main { grid-area: board; position: relative; min-height: 0; margin: 0 -10px; }
+#board { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: pointer; }
+#toast {
+  position: absolute; left: 50%; bottom: 10px; translate: -50% 0;
+  width: max-content; max-width: calc(100% - 24px); padding: 10px 16px;
+  border-radius: 14px; background: var(--ink); color: #fff; font-weight: 600; text-align: center;
+  opacity: 0; pointer-events: none; transition: opacity 0.15s;
+}
+#toast.show { opacity: 1; }
+#failure { position: absolute; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; font-weight: 600; }
+
+aside { grid-area: moves; min-width: 0; }
+aside h2 { display: none; }
+#history {
+  list-style: none; padding: 0 12px; height: 36px; border-radius: 12px; background: rgb(255 250 240 / 0.75);
+  display: flex; align-items: center; gap: 14px; overflow-x: auto; scrollbar-width: none;
+  counter-reset: turn; white-space: nowrap; font-size: 14px;
+}
+#history:empty::before { content: 'Chưa có nước nào. Đỏ đi trước.'; }
+#history li { counter-increment: turn; display: flex; gap: 8px; }
+#history li::before { content: counter(turn) '.'; opacity: 0.65; font-variant-numeric: tabular-nums; }
+#history span[data-side='0'] { color: #b3231f; font-weight: 600; }
+#history span[data-side='1'] { font-weight: 600; }
+
+nav { grid-area: nav; display: grid; grid-template-columns: 1fr 1fr 1.3fr; gap: 8px; }
+button {
+  min-height: 48px; padding: 0 14px; border: 2px solid var(--ink); border-radius: 14px;
+  background: var(--paper); color: var(--ink); font: inherit; font-weight: 700; font-size: 16px; white-space: nowrap;
+  box-shadow: 0 3px 0 var(--ink); cursor: pointer; touch-action: manipulation;
+}
+button:active:not(:disabled) { translate: 0 3px; box-shadow: none; }
+button:disabled { opacity: 0.5; cursor: default; }
+button:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
+button[aria-pressed='true'], button.primary { background: var(--go); color: #fff; }
+
+dialog {
+  margin: auto; width: min(340px, calc(100% - 32px)); padding: 22px; border: 3px solid var(--ink); border-radius: 22px;
+  background: var(--paper); color: var(--ink); text-align: center;
+}
+dialog::backdrop { background: rgb(43 35 48 / 0.45); }
+dialog h2 { font-size: 26px; text-wrap: balance; }
+dialog p { margin: 8px 0 18px; }
+.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+@media (min-width: 900px) {
+  body {
+    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) 300px;
+    grid-template-areas: 'board head' 'board moves' 'board nav';
+    gap: 16px; padding: 20px;
+  }
+  main { margin: 0; }
+  #turn, #check { font-size: 20px; padding: 10px 20px; }
+  aside {
+    display: flex; flex-direction: column; min-height: 0; padding: 16px; border-radius: 18px;
+    background: rgb(255 250 240 / 0.75);
+  }
+  aside h2 { display: block; font-size: 17px; margin-bottom: 10px; }
+  #history { flex: 1; height: auto; min-height: 0; display: block; padding: 0; background: none; overflow: auto; font-size: 15px; }
+  #history li { display: grid; grid-template-columns: 32px 1fr 1fr; padding: 4px 0; }
+  nav { grid-template-columns: 1fr 1fr; }
+  #top-view { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}

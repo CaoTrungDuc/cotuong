@@ -1,0 +1,6 @@
+{
+  // Kiểm tra riêng engine với lib không có DOM: lỡ dùng document/window là build lỗi.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "lib": ["ES2022"], "types": [] },
+  "include": ["src/engine"]
+}

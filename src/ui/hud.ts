@@ -47,6 +47,8 @@ export class Hud {
     get('new-game').addEventListener('click', () => this.askNewGame(true));
     get('setup-cancel').addEventListener('click', () => this.setup.close());
     this.setup.querySelector('form')!.addEventListener('submit', (event) => {
+      event.preventDefault();
+      this.setup.close();
       const mode = new FormData(event.currentTarget as HTMLFormElement).get('mode');
       actions.newGame(mode as Opponent);
     });

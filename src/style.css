@@ -29,6 +29,7 @@
   --lift: inset 0 1px 0 rgb(255 226 178 / 0.3), 0 1px 2px rgb(16 6 2 / 0.5), 0 10px 24px rgb(16 6 2 / 0.35);
   --title: 'Yeseva', serif;
   font: 17px/1.3 'Alegreya', system-ui, sans-serif;
+  font-variant-numeric: lining-nums;
   color: var(--paper);
 }
 * { box-sizing: border-box; margin: 0; }
@@ -36,7 +37,7 @@
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 body { height: 100dvh; overflow: hidden; background: radial-gradient(circle at 50% 35%, #5b3320, #1c0d07 75%); -webkit-user-select: none; user-select: none; }
-#board { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: pointer; }
+#board { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: pointer; outline: none; }
 /* Nắng hắt từ góc trái trên, bốn góc tối dần như ống kính thật */
 #grade {
   position: fixed; inset: 0; pointer-events: none;
@@ -57,7 +58,7 @@ body { height: 100dvh; overflow: hidden; background: radial-gradient(circle at 5
 /* Thẻ người chơi */
 .player {
   position: relative; display: grid; grid-template: auto auto / 44px auto 1fr; align-items: center; column-gap: 11px;
-  min-height: 56px; padding: 5px 14px 5px 6px; border-radius: 30px 14px 14px 30px;
+  min-height: 56px; width: fit-content; min-width: 58%; padding: 5px 14px 5px 6px; border-radius: 30px 14px 14px 30px;
   background: var(--lacquer); border: 1px solid var(--line); box-shadow: var(--lift);
 }
 #player-black { grid-area: black; }
@@ -110,11 +111,16 @@ aside h2 { display: none; }
 }
 #history:empty::before { content: 'Chưa có nước nào. Đỏ đi trước.'; color: var(--dim); }
 #history li { counter-increment: turn; display: flex; gap: 10px; }
-#history li::before { content: counter(turn) '.'; color: #b38d58; font-variant-numeric: tabular-nums; }
+#history li::before { content: counter(turn) '.'; color: #b38d58; font-variant-numeric: lining-nums tabular-nums; }
 #history span[data-side='0'] { color: #ffbf9f; }
 #history span[data-side='1'] { color: #aee0d0; }
 
-nav { grid-area: nav; display: grid; grid-template-columns: 1fr 0.9fr 1.3fr; gap: 7px; }
+nav { grid-area: nav; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+nav button { flex-direction: column; gap: 4px; min-height: 54px; padding: 0 2px; border-radius: 16px; font: 700 14px/1 'Alegreya', sans-serif; }
+nav button svg { width: 21px; height: 21px; }
+/* Người chơi cầm Đen thì thẻ Đen nằm phía mình */
+.flipped #player-black { grid-area: red; }
+.flipped #player-red { grid-area: black; }
 button {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   min-width: 0; min-height: 48px; padding: 0 8px; border: 1px solid var(--line); border-radius: 24px; color: var(--paper);
@@ -140,7 +146,12 @@ button[aria-pressed='true'] svg { stroke: #3a1a08; }
   filter: drop-shadow(0 5px 0 #ff7a2e);
 }
 #impact[data-side='1'] { color: #eafffb; -webkit-text-stroke-color: #14255c; filter: drop-shadow(0 5px 0 var(--teal)); }
-.cutscene #impact { font-size: clamp(76px, 21vw, 190px); -webkit-text-stroke-width: 18px; }
+.cutscene #impact { font-size: clamp(60px, 15vw, 140px); -webkit-text-stroke-width: 15px; }
+#skip {
+  position: fixed; left: 50%; bottom: max(26px, env(safe-area-inset-bottom)); translate: -50% 0; z-index: 2; display: none; pointer-events: none;
+  padding: 8px 18px; border-radius: 20px; background: rgb(20 8 4 / 0.72); color: #fff0d0; white-space: nowrap;
+}
+.cutscene.teach #skip { display: block; }
 .cutscene #app, .cutscene #grade { opacity: 0; transition: none; }
 .cutscene #app > * { pointer-events: none; }
 .caption {
@@ -150,18 +161,18 @@ button[aria-pressed='true'] svg { stroke: #3a1a08; }
 #caption-attacker { left: 5%; bottom: 7%; }
 #caption-victim { right: 4%; top: 5%; }
 #banner {
-  position: fixed; inset: 0; margin: auto; height: 150px; display: grid; place-content: center; pointer-events: none; overflow: hidden;
+  position: fixed; inset: 50% 0 auto; margin-top: -48px; height: 96px; display: grid; place-content: center; white-space: nowrap; pointer-events: none; overflow: hidden;
   rotate: -5deg; scale: 1.15 var(--open, 0);
   background: repeating-linear-gradient(100deg, #e23f35 0 34px, #f0573f 34px 46px, #c92a35 46px 70px);
-  border-block: 7px solid var(--gold);
+  border-block: 5px solid var(--gold);
 }
 #banner span {
-  translate: var(--slide, 0) 0; font: 62px/1.35 'Dela', sans-serif; color: #fff6c9;
+  translate: var(--slide, 0) 0; font: 50px/1.35 'Dela', sans-serif; color: #fff6c9;
   -webkit-text-stroke: 14px #5a1020; paint-order: stroke fill;
 }
 
 /* Màn hình chào: tên game trên nền trời, các lựa chọn bên dưới */
-dialog { border: 0; color: var(--paper); }
+dialog { border: 0; color: var(--paper); outline: none; }
 .stamp {
   display: grid; place-content: center; width: 1.5em; height: 1.5em; border-radius: 0.2em; rotate: -4deg;
   font: 40px/1 'Co Tuong Han', serif; color: #fff1d4; background: linear-gradient(135deg, #cf3a26, #8f1810);
@@ -176,7 +187,10 @@ dialog { border: 0; color: var(--paper); }
   text-shadow: 0 2px 0 #7b3a12, 0 6px 24px rgb(16 6 2 / 0.7);
 }
 .options { width: 100%; max-width: 440px; margin: 0 auto; }
-#setup fieldset { border: 0; padding: 0; margin: 0 0 12px; }
+#setup fieldset { border: 0; padding: 0; margin: 0 0 10px; }
+#setup .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
+#setup form:has([value='human']:checked) .sides { opacity: 0.4; }
+#setup .sides label:has(:checked) { background: rgb(38 17 9 / 0.85); box-shadow: inset 0 0 0 1px #ffd98a; }
 #setup legend { padding: 0 4px; margin-bottom: 7px; color: var(--gold); text-shadow: 0 1px 4px rgb(0 0 0 / 0.8); }
 #setup-warning { margin-bottom: 10px; padding: 0 4px; color: #ffc3ae; text-shadow: 0 1px 4px rgb(0 0 0 / 0.8); }
 #setup label {
@@ -192,15 +206,42 @@ dialog { border: 0; color: var(--paper); }
 .actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
 #setup .primary { min-height: 54px; border-radius: 27px; font-size: 20px; }
 
-#result {
-  margin: auto; width: min(360px, calc(100% - 28px)); padding: 26px 22px 20px; border-radius: 22px; text-align: center;
+.panel {
+  margin: auto; width: min(370px, calc(100% - 28px)); padding: 24px 22px 20px; border-radius: 22px;
   background: var(--lacquer); border: 1px solid var(--gold); box-shadow: inset 0 0 0 5px rgb(26 11 6 / 0.7), inset 0 0 0 6px var(--line), 0 24px 60px rgb(16 6 2 / 0.7);
 }
-#result::backdrop { background: radial-gradient(circle, rgb(24 10 4 / 0.25), rgb(24 10 4 / 0.65)); }
-#result .stamp { margin: 0 auto 10px; }
+.panel::backdrop { background: rgb(24 10 4 / 0.45); }
+/* Bảng kết quả nằm thấp để còn thấy cảnh ăn mừng, tên bên thắng trên dải lụa vắt ngang */
+#result { margin-bottom: max(18px, env(safe-area-inset-bottom)); padding-top: 34px; text-align: center; overflow: visible; --silk: #b8301f; --shade: #7d140c; }
+#result::backdrop { background: linear-gradient(transparent 35%, rgb(24 10 4 / 0.6)); }
+#result[data-side='1'] { --silk: #2c5a94; --shade: #122a4c; }
+#result[data-side='null'], #result.lost { --silk: #6b5a48; --shade: #3a2e24; }
+#result .stamp { margin: -66px auto 12px; }
 #result .stamp[data-side='1'] { background: linear-gradient(135deg, #2f5689, #0e1d36); }
-#result h2 { font: 36px/1.3 var(--title); color: #ffdf98; text-wrap: balance; }
-#result p { margin: 4px 0 20px; font-size: 18px; color: #ecd6b0; }
+#result h2 {
+  position: relative; margin: 0 -34px; padding: 5px 20px 9px; font: 42px/1.25 var(--title); color: #ffe6ad; text-shadow: 0 2px 0 rgb(40 8 4 / 0.7);
+  background: linear-gradient(var(--silk), var(--shade)); border-block: 2px solid var(--gold); box-shadow: 0 8px 18px rgb(16 6 2 / 0.5);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 50%, 100% 100%, 0 100%, 12px 50%);
+}
+#result p { margin: 14px 0 0; font-size: 19px; }
+#result #result-tally { margin: 2px 0 16px; font-size: 16px; color: var(--dim); }
+#result > button { width: 100%; margin-bottom: 10px; }
+#result > .primary { min-height: 54px; border-radius: 27px; font-size: 20px; }
+
+#settings h2 { font: 28px/1.3 var(--title); color: #ffdf98; margin-bottom: 10px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; border: 0; padding: 0; font-size: 18px; cursor: pointer; }
+.row b { font-weight: 700; }
+fieldset.row { display: block; margin: 6px 0 18px; }
+.segments { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 8px; border: 1px solid var(--line); border-radius: 23px; overflow: hidden; background: rgb(20 8 4 / 0.6); }
+.segments label { display: grid; place-content: center; min-height: 46px; cursor: pointer; }
+.segments input { position: absolute; opacity: 0; }
+.segments label:has(:checked) { color: #3a1a08; background: linear-gradient(#ffe7ae, #dda944); }
+.segments label:has(:focus-visible) { outline: 3px solid var(--teal); outline-offset: -3px; }
+[role='switch'] { appearance: none; width: 58px; height: 32px; border-radius: 16px; border: 1px solid var(--line); background: rgb(20 8 4 / 0.7); position: relative; cursor: pointer; }
+[role='switch']::before { content: ''; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--dim); transition: translate 0.15s; }
+[role='switch']:checked { background: #2f7d68; }
+[role='switch']:checked::before { translate: 26px 0; background: #fff3d6; }
+[role='switch']:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
 
 @media (min-width: 900px) {
   #app {
@@ -209,7 +250,7 @@ dialog { border: 0; color: var(--paper); }
     gap: 12px; padding: 22px;
   }
   main { margin: 0; }
-  .player { min-height: 66px; grid-template-columns: 52px auto 1fr; border-radius: 34px 16px 16px 34px; }
+  .player { min-height: 66px; width: auto; grid-template-columns: 52px auto 1fr; border-radius: 34px 16px 16px 34px; }
   .seal { width: 52px; height: 52px; font-size: 30px; }
   .name { font-size: 20px; }
   .status { font-size: 16px; }
@@ -219,11 +260,10 @@ dialog { border: 0; color: var(--paper); }
   #history { flex: 0 1 auto; height: auto; min-height: 0; display: block; padding: 0 10px 0 0; border: 0; border-radius: 0; background: none; overflow: auto; font-size: 17px; scrollbar-width: thin; scrollbar-color: rgb(232 189 98 / 0.4) transparent; }
   #history li { display: grid; grid-template-columns: 28px 1fr 1fr; gap: 6px; padding: 3px 0; }
   #history li + li { border-top: 1px solid rgb(232 189 98 / 0.12); }
-  nav { grid-template-columns: 1fr 1fr; }
-  #top-view { grid-column: 1 / -1; }
+  nav button { min-height: 60px; font-size: 15px; }
   #impact { font-size: 84px; }
-  #banner { height: 220px; }
-  #banner span { font-size: 130px; }
+  #banner { height: 130px; margin-top: -65px; }
+  #banner span { font-size: 76px; }
 
   button { font-size: 16px; }
   #setup { background: linear-gradient(90deg, rgb(24 9 4 / 0.78), rgb(24 9 4 / 0.5) 26%, transparent 52%); }
@@ -232,14 +272,17 @@ dialog { border: 0; color: var(--paper); }
   #setup h1 { font-size: 82px; }
   .options { margin: 0; }
 }
-/* Điện thoại: ba mức máy xếp ngang để chừa chỗ ngắm bàn cờ */
+/* Điện thoại: bốn mức máy xếp ngang để chừa chỗ ngắm bàn cờ */
 @media (max-width: 899px) {
-  #setup fieldset:first-of-type { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 8px; }
-  #setup fieldset:first-of-type label { flex-direction: column; justify-content: center; gap: 5px; min-height: 76px; padding: 8px 6px; margin: 0; border-radius: 18px; text-align: center; }
-  #setup fieldset:first-of-type :is(input, span) { margin: 0; }
-  #setup fieldset:first-of-type span { font-size: 14px; line-height: 1.15; text-wrap: balance; }
-  #setup fieldset:first-of-type input { position: absolute; opacity: 0; }
-  #setup fieldset:last-of-type legend { display: none; }
+  #setup .levels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 6px; }
+  #setup .levels b { font-size: 16px; white-space: nowrap; }
+  #setup .sides label { padding: 0 14px; gap: 8px; white-space: nowrap; }
+  #setup .sides b { font-size: 16px; }
+  #setup .sides span { font-size: 15px; }
+  #setup .levels label { flex-direction: column; justify-content: center; gap: 5px; min-height: 76px; padding: 8px 2px; margin: 0; border-radius: 18px; text-align: center; }
+  #setup .levels :is(input, span) { margin: 0; }
+  #setup .levels span { font-size: 14px; line-height: 1.15; text-wrap: balance; }
+  #setup .levels input { position: absolute; opacity: 0; }
 }
 /* Điện thoại cầm ngang: thẻ và nút dồn sang phải, bàn cờ chiếm trọn chiều cao */
 @media (min-width: 600px) and (max-width: 899px) and (max-height: 520px) {
@@ -249,9 +292,8 @@ dialog { border: 0; color: var(--paper); }
     padding: 10px max(10px, env(safe-area-inset-right)) 10px max(10px, env(safe-area-inset-left));
   }
   main { margin: 0; }
-  nav { grid-template-columns: 1fr 1fr; }
-  #top-view { grid-column: 1 / -1; }
-  button { min-height: 44px; }
+  nav { gap: 4px; }
+  nav button { min-height: 48px; font-size: 12.5px; }
   #setup form { gap: 6px; padding-block: 14px; }
   #setup h1 { font-size: 44px; }
   #setup .stamp { font-size: 28px; }

@@ -2,8 +2,9 @@ import { PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { easeInOut, type Timeline } from '../fx/timeline';
 import { BOARD_HALF_X, BOARD_HALF_Z } from './layout';
 
-/** Góc nghiêng so với mặt bàn. */
-const PLAY_ANGLE = (43 * Math.PI) / 180;
+/** Góc nghiêng so với mặt bàn: màn ngang thì thấp cho có chiều sâu, màn dọc thì cao hơn cho bàn cờ đỡ dẹt. */
+const PLAY_WIDE = (43 * Math.PI) / 180;
+const PLAY_TALL = (53 * Math.PI) / 180;
 /** Giới hạn khi người chơi tự xoay. */
 const LOWEST = (24 * Math.PI) / 180;
 const WIDEST = (60 * Math.PI) / 180;
@@ -35,7 +36,10 @@ export interface Region {
 export class BoardCamera {
   readonly camera = new PerspectiveCamera(PLAY_FOV, 1, 1, 900);
   topView = false;
-  private angle = PLAY_ANGLE;
+  /** 0 ở góc chơi, 1 khi nhìn thẳng từ trên. */
+  topness = 0;
+  /** Người chơi tự ngả lên hoặc xuống thêm chừng này. */
+  private tilt = 0;
   /** Góc xoay quanh bàn cờ, 0 là ngồi ngay sau quân Đỏ. */
   private yaw = 0;
   /** 0 ở góc chơi, 1 ở góc cận. */
@@ -51,9 +55,9 @@ export class BoardCamera {
 
   constructor(private readonly timeline: Timeline) {}
 
-  /** 0 ở góc chơi, 1 khi nhìn thẳng từ trên. */
-  get topness(): number {
-    return Math.max(0, (this.angle - PLAY_ANGLE) / (TOP_ANGLE - PLAY_ANGLE));
+  private get playAngle(): number {
+    const tall = Math.min(1, Math.max(0, (1.15 - this.region.width / this.region.height) / 0.4));
+    return PLAY_WIDE + (PLAY_TALL - PLAY_WIDE) * tall;
   }
 
   resize(canvasWidth: number, canvasHeight: number, region: Region): void {
@@ -66,12 +70,13 @@ export class BoardCamera {
   setTopView(top: boolean, duration: number): void {
     this.timeline.finish();
     this.topView = top;
-    const from = this.angle;
-    const turned = this.yaw;
-    const to = top ? TOP_ANGLE : PLAY_ANGLE;
+    const from = this.topness;
+    const { yaw, tilt } = this;
+    const to = top ? 1 : 0;
     this.timeline.add(duration, (t) => {
-      this.angle = from + (to - from) * easeInOut(t);
-      this.yaw = turned * (1 - easeInOut(t));
+      this.topness = from + (to - from) * easeInOut(t);
+      this.yaw = yaw * (1 - easeInOut(t));
+      this.tilt = tilt * (1 - easeInOut(t));
       this.fit();
     });
   }
@@ -104,7 +109,7 @@ export class BoardCamera {
   orbit(turn: number, tilt: number): void {
     if (this.topView || this.close > 0 || this.intro > 0) return;
     this.yaw = Math.min(WIDEST, Math.max(-WIDEST, this.yaw + turn));
-    this.angle = Math.min(PLAY_ANGLE + 0.35, Math.max(LOWEST, this.angle + tilt));
+    this.tilt = Math.min(0.35, Math.max(LOWEST - this.playAngle, this.tilt + tilt));
     this.fit();
   }
 
@@ -158,7 +163,7 @@ export class BoardCamera {
     camera.position.lerpVectors(rest.position, vista.position, intro).lerp(shot.position, close).add(this.jitter);
     camera.quaternion.slerpQuaternions(rest.quaternion, vista.quaternion, intro).slerp(shot.quaternion, close);
     // Màn rộng: bàn cờ dạt sang phải, nhường bên trái cho tên game và các lựa chọn
-    const aside = canvas.width >= 900 ? canvas.width * 0.15 : 0;
+    const aside = canvas.width >= 900 ? canvas.width * 0.19 : 0;
     const mix = (play: number, open: number, action: number) => {
       const wide = play + (open - play) * intro;
       return wide + (action - wide) * close;
@@ -172,7 +177,8 @@ export class BoardCamera {
   }
 
   private fit(): void {
-    const { camera, angle } = this;
+    const { camera, playAngle, tilt, topness } = this;
+    const angle = playAngle + tilt + (TOP_ANGLE - playAngle - tilt) * topness;
     const back = new Vector3(0, Math.sin(angle), Math.cos(angle));
     const aspect = this.region.width / this.region.height;
     camera.up.set(0, Math.cos(angle), -Math.sin(angle));

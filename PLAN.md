@@ -3,7 +3,7 @@
 ## 1. Phạm vi
 
 **Bản đầu tiên có:**
-- Người đấu máy (3 mức) và hai người chơi chung một máy
+- Người đấu máy (4 mức, cầm Đỏ hoặc Đen) và hai người chơi chung một máy
 - Đủ luật cờ tướng, đi lại, ván mới, lịch sử nước đi
 - Bàn cờ và 7 loại quân dựng 3D bằng code
 - 7 hoạt ảnh ăn quân, cảnh "Chiếu!" và cảnh thắng thua
@@ -84,6 +84,7 @@ Phần lặp nước là bản rút gọn, chưa xét luật đuổi quân dai c
 
 | Mức | Giới hạn | Cách chơi |
 |---|---|---|
+| Mới chơi | Sâu 1 | Chọn trong các nước kém tối đa 150 điểm, 25% số nước quên giữ quân, không để ý chiếu bí |
 | Tập sự | Sâu 2 | Chọn ngẫu nhiên trong các nước gần tốt nhất |
 | Kỳ thủ | Tối đa 0,8 giây | Nước tốt nhất tìm được |
 | Cao thủ | Tối đa 2,5 giây | Nước tốt nhất tìm được |
@@ -168,10 +169,14 @@ interface PieceActor {
 - Chạm quân để chọn, chạm điểm đích để đi. Vùng chạm rộng hơn hình quân.
 - Hiện chấm ở điểm đi được, vòng tròn quanh quân ăn được, dấu ở nước vừa đi.
 - Chọn quân bị ghim hoặc nước sai: quân lắc đầu, có dòng chữ ngắn nói lý do.
-- Nút: Ván mới, Đi lại, Âm thanh, Cài đặt. Nút **Nhìn từ trên** đưa máy quay thẳng xuống để dễ tính nước.
+- Nút: Ván mới, Đi lại, Gợi ý, Từ trên, Cài đặt (âm thanh; cảnh ăn quân Đầy đủ, Ngắn, Tắt; xoay bàn). Nút **Từ trên** đưa máy quay thẳng xuống để dễ tính nước.
 - Đấu với máy: Đi lại sẽ lùi hai nước đơn.
 - Tôn trọng `prefers-reduced-motion`: tắt rung, chớp và đổi góc máy.
 - Chớp sáng không quá 3 lần mỗi giây.
+
+- Chạm vào thân tượng là chọn quân đó (`src/view/picking.ts`), không quy về ô phía sau.
+- Bàn phím: mũi tên dời ô, Enter chọn hoặc đi, Esc bỏ chọn, U đi lại, G gợi ý, T nhìn từ trên.
+- Mở màn hình chào thì ván dừng hẳn. Ván dở được lưu trong `localStorage` sau mỗi nước.
 
 ## 8. Các giai đoạn
 
@@ -189,7 +194,7 @@ Bàn cờ 3D, quân tạm là đĩa tròn có chữ Hán, chọn và đi quân, 
 **Đạt khi:** chơi trọn một ván trên điện thoại và máy tính, không đi được nước sai luật.
 
 ### Giai đoạn 3: Máy đấu
-Máy tìm nước trong Web Worker, 3 mức.
+Máy tìm nước trong Web Worker, 4 mức.
 
 **Đạt khi:**
 - Tìm ra chiếu bí trong 1 nước ở ít nhất 5 thế cờ test, trong 2 nước ở ít nhất 3 thế.

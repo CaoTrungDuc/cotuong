@@ -1,5 +1,5 @@
 import { Group, Vector3 } from 'three';
-import { EMPTY, SQUARES, type Piece, type Square } from '../engine/types';
+import { EMPTY, SQUARES, pieceSide, type Piece, type Side, type Square } from '../engine/types';
 import { easeInOut, type Timeline } from '../fx/timeline';
 import { squareX, squareZ } from './layout';
 import type { PieceActor } from './pieces/actor';
@@ -19,6 +19,8 @@ export class PieceLayer {
   private readonly free = new Map<Piece, PieceActor[]>();
   private selected: Square | null = null;
   private worried: Square | null = null;
+  /** Tướng thua đang nằm lăn. */
+  private fallen: Square | null = null;
 
   constructor(
     private readonly create: (piece: Piece) => PieceActor,
@@ -30,6 +32,7 @@ export class PieceLayer {
     this.timeline.finish();
     this.selected = null;
     this.worried = null;
+    this.fallen = null;
     this.reconcile(squares);
     for (let sq = 0; sq < SQUARES; sq++) this.place(sq);
   }
@@ -40,6 +43,7 @@ export class PieceLayer {
    */
   playMove(from: Square, to: Square, squares: Uint8Array, duration: number, fight?: FightScene): number {
     this.timeline.finish();
+    this.raise();
     this.select(null);
     const mover = this.at[from]!;
     const captured = this.at[to] ?? null;
@@ -69,6 +73,48 @@ export class PieceLayer {
       done,
     );
     return duration;
+  }
+
+  /** Hết ván: Tướng thua ngã lăn, phe thắng nhún nhảy ăn mừng. */
+  celebrate(winner: Side, king: Square | null, duration: number): void {
+    const crowd: { actor: PieceActor; sq: Square }[] = [];
+    this.at.forEach((actor, sq) => {
+      if (actor && pieceSide(this.pieceOf.get(actor)!) === winner) crowd.push({ actor, sq });
+    });
+    this.worry(null);
+    this.fallen = king;
+    this.timeline.add(
+      duration,
+      (t) => {
+        crowd.forEach(({ actor: { root } }, i) => {
+          const hop = Math.abs(Math.sin(Math.PI * (t * 5 + (i % 3) / 3)));
+          root.position.y = 0.32 * hop * Math.min(1, (1 - t) * 6);
+          root.rotation.y = 0.35 * Math.sin(t * 16 + i) * (1 - t);
+        });
+        if (king !== null) this.topple(king, Math.min(1, t / 0.45));
+      },
+      () => {
+        for (const { sq } of crowd) this.place(sq);
+        if (king !== null) this.place(king);
+      },
+    );
+  }
+
+  /** Dựng Tướng dậy, như khi đi lại hoặc nhìn từ trên. */
+  raise(): void {
+    const sq = this.fallen;
+    this.fallen = null;
+    if (sq !== null) this.place(sq);
+  }
+
+  /** `t` 0 đang đứng, 1 nằm lăn; nảy nhẹ khi chạm bàn. */
+  private topple(sq: Square, t: number): void {
+    const actor = this.at[sq];
+    if (!actor) return;
+    const fall = t < 0.7 ? (t / 0.7) ** 2 : 1 - 0.12 * Math.sin((Math.PI * (t - 0.7)) / 0.3);
+    actor.root.rotation.z = -1.42 * fall;
+    actor.root.position.set(squareX(sq) - 0.3 * fall, 0.44 * fall, squareZ(sq));
+    actor.setFace('dizzy');
   }
 
   /** Tướng đang bị chiếu thì hoảng, các quân khác bình thường. */
@@ -124,6 +170,7 @@ export class PieceLayer {
     root.rotation.set(0, 0, 0);
     root.scale.setScalar(1);
     actor.setFace(sq === this.worried ? 'panic' : 'normal');
+    if (sq === this.fallen) this.topple(sq, 1);
   }
 
   private acquire(piece: Piece): PieceActor {

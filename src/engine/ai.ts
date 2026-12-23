@@ -8,10 +8,14 @@ import {
   type Move,
 } from './types';
 
-export type Level = 'novice' | 'player' | 'master';
+export type Level = 'beginner' | 'novice' | 'player' | 'master';
 
-/** Giới hạn từng mức theo PLAN.md. `margin`: chọn ngẫu nhiên trong các nước kém nước tốt nhất không quá ngần này điểm. */
-const LEVELS: Record<Level, { depth: number; timeMs: number; margin: number }> = {
+/**
+ * Giới hạn từng mức theo PLAN.md. `margin`: chọn ngẫu nhiên trong các nước kém nước tốt nhất không quá ngần này điểm.
+ * `careless`: tỉ lệ nước đi mà máy quên nhìn xem quân mình có bị bắt không.
+ */
+const LEVELS: Record<Level, { depth: number; timeMs: number; margin: number; careless?: number }> = {
+  beginner: { depth: 1, timeMs: Infinity, margin: 150, careless: 0.25 },
   novice: { depth: 2, timeMs: Infinity, margin: 60 },
   player: { depth: 64, timeMs: 800, margin: 0 },
   master: { depth: 64, timeMs: 2500, margin: 0 },
@@ -24,6 +28,11 @@ const MATE_BOUND = MATE - 1000;
 /** Thắng vì đối phương chiếu dai: tốt hơn mọi thế cờ thường nhưng chưa chắc bằng chiếu bí. */
 const PERPETUAL_WIN = 20000;
 const MAX_PLY = 64;
+
+/** Khai cuộc: chọn ngẫu nhiên trong các nước gần như hay ngang nhau, để ván nào cũng khác. */
+const OPENING_PLIES = 8;
+const OPENING_DEPTH = 4;
+const OPENING_MARGIN = 8;
 
 const TABLE_SIZE = 1 << 19;
 const EXACT = 1;
@@ -61,15 +70,17 @@ export class Searcher {
 
   /** Chọn nước cho bên đang đi, hoặc null nếu không còn nước nào. Bàn cờ được giữ nguyên. */
   choose(board: Board, level: Level, random: () => number = Math.random): Move | null {
-    const { depth, timeMs, margin } = LEVELS[level];
-    if (margin === 0) return this.search(board, depth, timeMs)?.move ?? null;
+    const { depth, timeMs, margin, careless } = LEVELS[level];
+    if (margin === 0) {
+      const opening = this.isOpening(board);
+      return opening ? pickClose(this.scoreAll(board, OPENING_DEPTH), OPENING_MARGIN, random) : (this.search(board, depth, timeMs)?.move ?? null);
+    }
+    if (careless === undefined) return pickClose(this.scoreAll(board, depth), margin, random);
 
-    const scored = this.scoreAll(board, depth);
-    if (scored.length === 0) return null;
-    const best = Math.max(...scored.map((s) => s.score));
-    // Đã thấy chiếu bí thì không chọn bừa
-    const close = scored.filter((s) => s.score >= (best > MATE_BOUND ? best : best - margin));
-    return close[Math.floor(random() * close.length)]!.move;
+    // Người mới: thấy ăn được thì ăn, đôi khi quên giữ quân, và không để ý mình sắp chiếu bí
+    const blind = random() < careless;
+    const scored = this.scoreAll(board, blind ? 0 : depth);
+    return pickClose(scored.map(({ move, score }) => ({ move, score: Math.min(score, 300) })), margin, random);
   }
 
   /** Tìm nước tốt nhất trong giới hạn độ sâu và thời gian. */
@@ -110,12 +121,17 @@ export class Searcher {
     return { ...result, nodes: this.nodes };
   }
 
-  /** Điểm chính xác của mọi nước ở gốc, dùng cho mức Tập sự. */
+  /** Mấy nước đầu, chưa ai mất quân nào. */
+  private isOpening(board: Board): boolean {
+    return board.history.length < OPENING_PLIES && countPieces(board) === 32;
+  }
+
+  /** Điểm chính xác của mọi nước ở gốc. Độ sâu 0 là chỉ nhìn thế cờ ngay sau nước đi, không nghĩ đối phương đáp gì. */
   private scoreAll(board: Board, depth: number): { move: Move; score: number }[] {
     this.prepare(board, Infinity);
     return generateLegalMoves(board).map((move) => {
       this.make(move);
-      const score = -this.negamax(-INFINITY, INFINITY, depth - 1, true);
+      const score = depth === 0 ? -this.evaluate() : -this.negamax(-INFINITY, INFINITY, depth - 1, true);
       this.unmake();
       return { move, score };
     });
@@ -358,6 +374,16 @@ const toTable = (score: number, ply: number) =>
   score > MATE_BOUND ? score + ply : score < -MATE_BOUND ? score - ply : score;
 const fromTable = (score: number, ply: number) =>
   score > MATE_BOUND ? score - ply : score < -MATE_BOUND ? score + ply : score;
+
+const countPieces = (board: Board) => board.squares.reduce((count, piece) => count + (piece === EMPTY ? 0 : 1), 0);
+
+function pickClose(scored: { move: Move; score: number }[], margin: number, random: () => number): Move | null {
+  if (scored.length === 0) return null;
+  const best = Math.max(...scored.map((s) => s.score));
+  // Đã thấy chiếu bí thì không chọn bừa
+  const close = scored.filter((s) => s.score >= (best > MATE_BOUND ? best : best - margin));
+  return close[Math.floor(random() * close.length)]!.move;
+}
 
 /** Đưa nước điểm cao nhất trong phần còn lại lên vị trí i. */
 function pickNext(list: Move[], order: number[], i: number): Move {

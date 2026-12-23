@@ -123,6 +123,9 @@ def _cliff(s):
     cover = s.math('ADD', s.math('MULTIPLY', s.up(), 0.75), s.math('MULTIPLY', s.math('SUBTRACT', s.noise(p, 0.55, 7), 0.5), 1.9))
     cover = s.step(0.2, 0.42, cover)
     h = s.math('ADD', s.math('MULTIPLY', streak, 0.8), s.math('MULTIPLY', s.math('MULTIPLY', s.noise(p, 2.4, 6), cover), 1.4))
+    # Dải đá ngấm nước sẫm màu sát mặt vịnh
+    dry = s.step(-13.1, -11.6, s.math('ADD', s.split(p)[2], s.math('MULTIPLY', s.noise(p, 0.7, 4), 1.2)))
+    c = s.mix(rgb('#34332c'), c, dry)
     s.surface(s.mix(c, leaf, cover), 0.95, s.bump(h, 1.0, 0.7))
 
 

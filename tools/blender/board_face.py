@@ -54,16 +54,16 @@ def rgb(code):
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
 
 
-def wood(x, z, light, dark, seed, rings=7.0):
+def wood(x, z, light, dark, seed, rings=4.2):
     """Thớ gỗ chạy dọc trục x: vòng năm bị uốn, thớ mịn, lỗ mạch. Trả về màu và độ gồ ghề."""
-    bend = fbm(x * 0.22, z * 0.9, seed * 3.1, 4, seed) * 0.55
+    bend = fbm(x * 0.22, z * 0.9, seed * 3.1, 4, seed) * 0.9
     ring = (z + bend) * rings + 0.5 * fbm(x * 0.5, z * 4, seed, 3, seed + 5)
     saw = ring - np.floor(ring)
     late = smooth(0.35, 0.95, saw) * (1 - smooth(0.95, 1.0, saw))
     fibre = fbm(x * 3.5, z * 95, seed, 3, seed + 9)
     pores = smooth(0.42, 0.72, noise(x * 9, z * 150, seed, seed + 21)) * (0.35 + 0.65 * late)
     cloud = fbm(x * 0.6, z * 0.6, seed, 3, seed + 31)
-    t = np.clip(0.42 * late + 0.16 * fibre + 0.24 * cloud + 0.22, 0, 1)
+    t = np.clip(0.27 * late + 0.13 * fibre + 0.24 * cloud + 0.27, 0, 1)
     colour = lerp(rgb(light), rgb(dark), t) * (1 - 0.45 * pores)[..., None]
     return colour, -0.5 * pores - 0.12 * late + 0.1 * fibre
 
@@ -91,7 +91,7 @@ for sign, light, dark in ((1, '#a84a30', '#5e1f16'), (-1, '#4f6f73', '#1d3338'))
 
 # Nét khắc của bàn cờ
 def grid(line, *_):
-    w = 0.03
+    w = 0.037
     for r in range(10):
         line([(-4, r - 4.5), (4, r - 4.5)], w)
     for c in range(9):
@@ -126,7 +126,6 @@ swirl = fbm(X * 1.1 + warp * 1.7, Z * 3.2 + warp * 2.1, 5, 5, 95)
 veil = smooth(0.16, 0.02, np.abs(swirl - 0.05)) * 0.55
 depth = smooth(0, RIVER, RIVER - np.abs(Z))
 resin = lerp(np.broadcast_to(rgb('#1b8f8f'), (H, W, 3)), rgb('#05444f'), np.clip(depth + 0.25 * swirl, 0, 1))
-resin = lerp(resin, rgb('#a8efe2'), veil * 0.6)
 
 # Chữ khảm đồng trên sông
 font_file = TTFont(ASSETS / 'co-tuong-han.woff2')
@@ -142,6 +141,14 @@ def names(_line, draw, to, k):
 
 
 glyph = ink(names)
+# Quanh chữ thì vân lặng đi và nước sẫm lại, chữ mới nổi
+calm = np.clip(blur(glyph, 0.09) * 2.4, 0, 1)
+resin = lerp(resin, rgb('#04343e'), calm * 0.8)
+resin = lerp(resin, rgb('#a8efe2'), veil * 0.5 * (1 - calm))
+halo = np.clip(blur(glyph, 0.018) * 3, 0, 1)
+resin = lerp(resin, rgb('#021a20'), halo * 0.85)
+# Nẹp đồng mảnh hai bờ sông
+bank = np.exp(-((np.abs(Z) + 0.035 * fbm(X * 0.8, np.sign(Z) * 3, 0, 4, 77) - RIVER) / 0.014) ** 2) * inside
 
 # Viền gỗ mun, dải hồi văn khảm đồng và chỉ đồng hai bên
 frame_x, frame_z = np.abs(X) - HALF_X, np.abs(Z) - HALF_Z
@@ -182,8 +189,8 @@ brass = ink(meander)
 colour = field * (1 - 0.5 * blur(lines, 0.02))[..., None]
 colour = lerp(colour, rgb('#1d0c06'), np.maximum(lines, edge) * 0.9)
 colour = lerp(colour, resin, river)
-gold = np.broadcast_to(rgb('#e8b85a'), (H, W, 3)) * (0.86 + 0.2 * noise(X * 14, Z * 14, 0, 8))[..., None]
-metal = np.maximum(brass * frame, glyph * river)
+gold = np.broadcast_to(rgb('#f0cf86'), (H, W, 3)) * (0.86 + 0.2 * noise(X * 14, Z * 14, 0, 8))[..., None]
+metal = np.maximum(np.maximum(brass * frame, glyph * river), smooth(0.35, 0.6, bank))
 colour = lerp(colour, ebony, frame)
 colour = lerp(colour, gold, metal)
 
@@ -196,7 +203,7 @@ normal = np.stack([-gx, gz, np.ones_like(gx)], -1)  # +y của ảnh pháp tuy�
 normal /= np.linalg.norm(normal, axis=-1, keepdims=True)
 
 wear = fbm(X * 1.3, Z * 1.3, 2, 4, 55)
-rough = 0.42 + 0.07 * wear - 0.12 * rough_h + 0.2 * np.maximum(lines, edge)
+rough = 0.36 + 0.09 * wear - 0.12 * rough_h + 0.2 * np.maximum(lines, edge)
 rough = rough * (1 - frame) + (0.3 + 0.05 * wear - 0.1 * grain_f) * frame
 rough = rough * (1 - river) + 0.1 * river
 rough = rough * (1 - metal) + (0.3 + 0.08 * wear) * metal
@@ -214,4 +221,5 @@ def save(a, name, quality):
 
 save(srgb(colour), 'board-color', 86)
 save(normal * 0.5 + 0.5, 'board-normal', 88)
-save(np.stack([open_, rough, metal], -1), 'board-orm', 80)
+# Chữ trên sông chỉ hơi ánh kim, để từ góc nào cũng sáng màu đồng chứ không phản chiếu trời xám
+save(np.stack([open_, rough, metal * (1 - 0.65 * glyph * river)], -1), 'board-orm', 80)

@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import type { PieceType, Side } from '../engine/types';
 import type { PieceActor } from '../view/pieces/actor';
+import type { Sound } from './audio';
 import type { Effects } from './effects';
 import { easeInOut, type Timeline } from './timeline';
 
@@ -15,6 +16,7 @@ export interface Fight {
   effects: Effects;
   shout(text: string, at: Vector3, delay: number, duration: number): void;
   shake(strength: number, delay: number, duration: number): void;
+  sound(name: Sound, delay: number): void;
 }
 
 type Reaction = 'star' | 'flat' | 'dizzy' | 'runaway';
@@ -194,7 +196,8 @@ function react(reaction: Reaction, { victim, from, to }: Fight, t: number): void
     root.scale.set(1.35, 0.05, 1.35).multiplyScalar(Math.max(0.001, 1 - 0.9 * span(t, 0.75, 1)));
     root.position.x += (to.x > 0 ? 4 : -4) * drift;
     root.position.y = 0.02 + 1.8 * drift;
-    root.rotation.set(Math.sin(drift * 9) * 0.6, drift * 3, Math.cos(drift * 8) * 0.6 * drift);
+    // Chỉ chao nhẹ, để lúc nào cũng thấy mặt trên bẹp dí
+    root.rotation.set(0.2 + Math.sin(drift * 9) * 0.2, drift * 3, Math.cos(drift * 8) * 0.2 * drift);
   } else if (reaction === 'dizzy') {
     // Choáng, lăn khỏi bàn
     const roll = easeIn(span(t, 0.15, 1));
@@ -213,10 +216,12 @@ function react(reaction: Reaction, { victim, from, to }: Fight, t: number): void
 
 /**
  * Diễn cảnh ăn quân. `done` luôn được gọi, kể cả khi người chơi bỏ qua giữa chừng. `lead`: chờ chừng này ms
- * (đang chiếu khung cận cảnh) rồi mới ra đòn. Trả về thời điểm trúng đòn và lúc hết cảnh, tính cả `lead`.
+ * (đang chiếu khung cận cảnh) rồi mới ra đòn. `limit`: đòn dài hơn chừng này ms thì diễn nhanh lên cho vừa.
+ * Trả về thời điểm trúng đòn và lúc hết cảnh, tính cả `lead`.
  */
-export function playAttack(type: PieceType, fight: Fight, done: () => void, lead = 0): { hit: number; total: number } {
+export function playAttack(type: PieceType, fight: Fight, done: () => void, limit: number, lead = 0): { hit: number; total: number } {
   const attack = ATTACKS[type];
+  const rate = Math.min(1, limit / attack.total);
   const { total, hit, text } = attack;
   const { mover, victim, to, from, timeline } = fight;
   const fallAt = hit + (attack.lag ?? 0);
@@ -226,18 +231,21 @@ export function playAttack(type: PieceType, fight: Fight, done: () => void, lead
   mover.setFace('fierce');
   victim.setFace('panic');
   const later: Effects = {
-    play: (name, side, options) => fight.effects.play(name, side, { ...options, delay: options.delay + lead }),
-    throwBall: (start, end, delay, duration) => fight.effects.throwBall(start, end, delay + lead, duration),
+    play: (name, side, options) => fight.effects.play(name, side, { ...options, delay: options.delay * rate + lead, duration: options.duration * Math.max(0.6, rate) }),
+    throwBall: (start, end, delay, duration) => fight.effects.throwBall(start, end, delay * rate + lead, duration * rate),
   };
   attack.effects({ ...fight, effects: later }, hit, Math.atan2(to.x - from.x, to.z - from.z));
-  fight.shout(text, to, lead + fallAt, Math.min(800, total - fallAt));
-  fight.shake(attack.shake, lead + fallAt, 320);
+  const struckAt = lead + fallAt * rate;
+  const end = lead + total * rate;
+  fight.shout(text, to, struckAt, Math.min(800, end - struckAt));
+  fight.shake(attack.shake, struckAt, 320 * rate);
+  fight.sound(`hit${type}`, lead + hit * rate);
 
   let struck = false;
   timeline.add(
-    lead + total,
+    end,
     (t) => {
-      const ms = holdAt(t * (lead + total) - lead, hit, total);
+      const ms = holdAt((t * end - lead) / rate, hit, total);
       if (ms < 0) return;
       attack.move(fight, ms, hit, total);
       if (ms < fallAt) {
@@ -254,5 +262,5 @@ export function playAttack(type: PieceType, fight: Fight, done: () => void, lead
     },
     done,
   );
-  return { hit: lead + fallAt, total: lead + total };
+  return { hit: struckAt, total: end };
 }

@@ -18,9 +18,9 @@ export const pieceUniforms = {
 type Finish = [color: string, metal: number, rough: number];
 const FINISHES: Record<Side, Finish[]> = {
   // Ngà, sơn son, vàng, ngà sẫm, gỗ mun, gỗ trắc
-  0: [['#e2cda4', 0, 0.42], ['#a31c12', 0, 0.26], ['#e0a23a', 1, 0.3], ['#d9b48a', 0, 0.48], ['#2a120d', 0, 0.35], ['#6d140f', 0, 0.2]],
+  0: [['#e2cda4', 0, 0.42], ['#a31c12', 0, 0.52], ['#e0a23a', 1, 0.3], ['#d9b48a', 0, 0.48], ['#2a120d', 0, 0.35], ['#6d140f', 0, 0.2]],
   // Ngọc, men chàm, bạc, ngọc ngà, mun, sơn đen
-  1: [['#7fae9c', 0, 0.24], ['#14305c', 0, 0.22], ['#c9d2d2', 1, 0.28], ['#cdbf9f', 0, 0.4], ['#10151d', 0, 0.35], ['#0d1826', 0, 0.16]],
+  1: [['#6fa08e', 0, 0.26], ['#16356a', 0, 0.5], ['#c9d2d2', 1, 0.28], ['#cdbf9f', 0, 0.4], ['#10151d', 0, 0.35], ['#0d1826', 0, 0.16]],
 };
 
 const STAND = `
@@ -49,10 +49,10 @@ function carved(side: Side, shared: Record<string, IUniform>): MeshStandardMater
   return standing(new MeshStandardMaterial(), 'carved', (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('void main() {', 'attribute vec2 detail; flat out ivec2 vCode; out vec2 vCarve; out vec2 vDetail; out vec3 vGrain;\nvoid main() {\nvCode = ivec2(shade.xy); vCarve = uv; vDetail = detail; vGrain = position;');
+      .replace('void main() {', 'attribute vec2 detail; flat out ivec2 vCode; out vec2 vCarve; out vec2 vDetail; out vec3 vGrain; out float vAir;\nvoid main() {\nvAir = modelMatrix[3].y;vCode = ivec2(shade.xy); vCarve = uv; vDetail = detail; vGrain = position;');
     shader.fragmentShader = `
       precision mediump sampler2DArray;
-      flat in ivec2 vCode; in vec2 vCarve; in vec2 vDetail; in vec3 vGrain;
+      flat in ivec2 vCode; in vec2 vCarve; in vec2 vDetail; in vec3 vGrain; in float vAir;
       uniform mat3 normalMatrix; uniform sampler2D uDetailNormal, uDetailShade;
       uniform sampler2DArray uRelief; uniform sampler2D uGlyphs; uniform float uSide;
       uniform vec3 uColors[6]; uniform float uFinish[12];
@@ -67,7 +67,8 @@ function carved(side: Side, shared: Record<string, IUniform>): MeshStandardMater
       .replace('#include <color_fragment>', `
         int role = vCode.y;
         vec2 worn = vCode.x == 7 ? vec2(1.0, 0.5) : texture(uDetailShade, vDetail).rg;
-        float vOpen = worn.x;
+        // Quân nhấc khỏi bàn thì đáy đế cũng có ánh sáng
+        float vOpen = max(worn.x, 0.4 * smoothstep(0.05, 0.6, vAir));
         float ridge = smoothstep(0.56, 0.8, worn.y), groove = smoothstep(0.46, 0.25, worn.y);
         float relief = 1.0;
         diffuseColor.rgb = uColors[role];
@@ -84,6 +85,11 @@ function carved(side: Side, shared: Record<string, IUniform>): MeshStandardMater
         float grain = cloud(vGrain * vec3(70.0, 9.0, 70.0)) * 0.5 + cloud(vGrain * 13.0) * 0.5;
         if (vCode.x != 7 && role != 2) diffuseColor.rgb *= 0.8 + 0.4 * grain;
         if (role == 0 && uSide > 0.5) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.74, 0.62), 0.45 * smoothstep(0.5, 0.8, cloud(vGrain * vec3(9.0, 15.0, 9.0))));
+        // Vải dệt: sợi ngang sợi dọc, nhìn xa thì tan
+        if (role == 1) {
+          float near = smoothstep(0.02, 0.006, fwidth(vGrain.y) + fwidth(vGrain.x));
+          diffuseColor.rgb *= 1.0 + near * 0.16 * (sin(vGrain.y * 420.0) * sin((vGrain.x + vGrain.z) * 420.0));
+        }
         // Gờ bị tay cầm mài sáng, rãnh đọng bụi sẫm
         diffuseColor.rgb *= (1.0 + 0.3 * ridge) * mix(vec3(1.0), vec3(0.42, 0.30, 0.22), max(groove * 0.85, 1.0 - smoothstep(0.05, 0.75, vOpen)));`)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vCode.x == 7 ? 0.0 : uFinish[role * 2];')
@@ -106,6 +112,11 @@ function carved(side: Side, shared: Record<string, IUniform>): MeshStandardMater
         if (role == 0 || role == 3) {
           float edge = pow(1.0 - max(0.0, dot(normalize(vViewPosition), normal)), 2.5);
           outgoingLight += diffuseColor.rgb * edge * 0.35 * vOpen;
+        }
+        // Lụa: mép vải bắt sáng
+        if (role == 1) {
+          float sheen = pow(1.0 - max(0.0, dot(normalize(vViewPosition), normal)), 3.0);
+          outgoingLight += (diffuseColor.rgb * 1.6 + 0.05) * sheen * 0.4 * vOpen;
         }
         #include <opaque_fragment>`);
   });

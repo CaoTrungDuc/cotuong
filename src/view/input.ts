@@ -1,20 +1,15 @@
-import { Plane, Raycaster, Vector2, Vector3, type Camera } from 'three';
-import type { Square } from '../engine/types';
-import { nearestSquare } from './layout';
-import { DISC_HEIGHT } from './pieces/statue';
+import { Raycaster, Vector2, type Camera, type Ray } from 'three';
 
 const TAP_SLOP = 14; // px, ngón tay xê dịch trong khoảng này vẫn tính là chạm
 
-/** Chạm hoặc bấm chuột để chọn ô, kéo để xoay bàn. Điểm chạm được quy về giao điểm gần nhất nên vùng chạm rộng hơn hình quân. */
+/** Chạm hoặc bấm chuột để chọn ô, kéo để xoay bàn. `onTap` nhận tia từ mắt qua điểm chạm. */
 export function listenForInput(
   canvas: HTMLCanvasElement,
   camera: Camera,
-  onTap: (sq: Square | null) => void,
+  onTap: (ray: Ray) => void,
   onDrag: (dx: number, dy: number) => void,
 ): void {
-  const plane = new Plane(new Vector3(0, 1, 0), -DISC_HEIGHT / 2);
   const raycaster = new Raycaster();
-  const hit = new Vector3();
   let down: { id: number; x: number; y: number; lastX: number; lastY: number; dragging: boolean } | null = null;
 
   canvas.addEventListener('pointerdown', (event) => {
@@ -39,6 +34,6 @@ export function listenForInput(
     const box = canvas.getBoundingClientRect();
     const ndc = new Vector2(((start.x - box.left) / box.width) * 2 - 1, 1 - ((start.y - box.top) / box.height) * 2);
     raycaster.setFromCamera(ndc, camera);
-    onTap(raycaster.ray.intersectPlane(plane, hit) ? nearestSquare(hit.x, hit.z) : null);
+    onTap(raycaster.ray);
   });
 }

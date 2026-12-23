@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Board } from '../../src/engine/board';
-import { getStatus } from '../../src/engine/rules';
-import { BLACK, RED, START_FEN } from '../../src/engine/types';
+import { checkersOf } from '../../src/engine/moves';
+import { getStatus, nearRepetition } from '../../src/engine/rules';
+import { BLACK, RED, START_FEN, square } from '../../src/engine/types';
 import { play } from './helpers';
 
 describe('Kết thúc ván', () => {
@@ -95,5 +96,29 @@ describe('Lặp nước', () => {
       play(board, 3, 5, 4, 5);
     }
     expect(getStatus(board)).toEqual({ over: true, winner: null, reason: 'repetition' });
+  });
+});
+
+describe('Nhắc người chơi', () => {
+  it('chỉ đúng các quân đang chiếu, kể cả chiếu đôi', () => {
+    const one = Board.fromFen('4k4/9/9/9/9/4R4/9/9/9/3K5 b - - 0 1');
+    expect(checkersOf(one, BLACK)).toEqual([square(4, 5)]);
+    expect(checkersOf(one, RED)).toEqual([]);
+    const both = Board.fromFen('4k4/9/3N5/9/4R4/9/9/9/9/3K5 b - - 0 1');
+    const fen = both.toFen();
+    expect(checkersOf(both, BLACK).sort()).toEqual([square(3, 2), square(4, 4)].sort());
+    expect(both.toFen()).toBe(fen);
+  });
+
+  it('lặp 2 lần thì báo sắp hoà, hoặc bên chiếu dai sắp thua', () => {
+    const quiet = Board.fromFen(START_FEN);
+    expect(nearRepetition(quiet)).toBeNull();
+    for (const [a, b, c, d] of [[0, 9, 0, 8], [0, 0, 0, 1], [0, 8, 0, 9], [0, 1, 0, 0]] as const) play(quiet, a, b, c, d);
+    expect(nearRepetition(quiet)).toBe('draw');
+
+    const chase = Board.fromFen('4k4/9/9/9/9/R8/9/9/9/3K5 w - - 0 1');
+    play(chase, 0, 5, 4, 5);
+    for (const [a, b, c, d] of [[4, 0, 5, 0], [4, 5, 5, 5], [5, 0, 4, 0], [5, 5, 4, 5]] as const) play(chase, a, b, c, d);
+    expect(nearRepetition(chase)).toBe(RED);
   });
 });

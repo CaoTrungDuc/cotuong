@@ -1,7 +1,7 @@
 import type { Board } from './board';
 import {
   ADVISOR, CANNON, COLS, ELEPHANT, EMPTY, HORSE, KING, PAWN, RED, ROOK, ROWS, SQUARES,
-  colOf, inPalace, makeMoveCode, makePiece, onHomeSide, opposite, pieceSide, pieceType, rowOf, square,
+  colOf, inPalace, makeMoveCode, makePiece, moveFrom, moveTo, onHomeSide, opposite, pieceSide, pieceType, rowOf, square,
   type Move, type Side, type Square,
 } from './types';
 
@@ -176,6 +176,17 @@ export function isInCheck(board: Board, side: Side): boolean {
     if (squares[sq] === enemyPawn) return true;
   }
   return false;
+}
+
+/** Các quân đang chiếu Tướng của `side`. */
+export function checkersOf(board: Board, side: Side): Square[] {
+  if (!isInCheck(board, side)) return [];
+  const king = board.kingSquare(side);
+  const mine = board.side === side;
+  if (mine) board.makeNullMove();
+  const from = generatePseudoMoves(board, true).filter((move) => moveTo(move) === king).map(moveFrom);
+  if (mine) board.undoNullMove();
+  return from;
 }
 
 /** Nước đi có để Tướng mình bị chiếu không (kể cả hai Tướng đối mặt). */

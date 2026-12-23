@@ -7,8 +7,11 @@ import { playAttack, type Fight } from './attacks';
 import { easeInOut, type Timeline } from './timeline';
 
 /** Thời lượng hai khung cận cảnh trước khi đòn đánh bắt đầu (ms). */
-const PANELS_MS = 1000;
-const RETURN_MS = 420;
+const PANELS_MS = 660;
+const RETURN_MS = 340;
+/** Đòn đánh dài nhất: cả cảnh đầy đủ không quá 2 giây, cảnh ngắn không quá 0,75 giây. */
+const FULL_ATTACK_MS = 1220;
+const SHORT_ATTACK_MS = 750;
 const NAMES = ['', 'TƯỚNG', 'SĨ', 'TƯỢNG', 'MÃ', 'XE', 'PHÁO', 'TỐT'];
 
 const span = (ms: number, start: number, end: number) => Math.min(1, Math.max(0, (ms - start) / (end - start)));
@@ -44,7 +47,7 @@ function drawImpact({ timeline, manga, toScreen }: Theatre, at: Vector3, hit: nu
 
 /** Cảnh ăn quân ngắn: ở nguyên góc bàn cờ, thêm vạch tốc độ. */
 export function playShortScene(theatre: Theatre, attacker: Piece, fight: Fight, done: () => void): number {
-  const { total, hit } = playAttack(pieceType(attacker), fight, done);
+  const { total, hit } = playAttack(pieceType(attacker), fight, done, SHORT_ATTACK_MS);
   drawImpact(theatre, fight.to, hit, total, false);
   return total;
 }
@@ -64,13 +67,13 @@ export function playFullScene(theatre: Theatre, attacker: Piece, victim: Piece, 
     PANELS_MS,
     (t) => {
       const ms = t * PANELS_MS;
-      manga.panels.attacker = slam(span(ms, 0, 190));
-      manga.panels.victim = slam(span(ms, 260, 450));
-      manga.panels.out = easeInOut(span(ms, 860, PANELS_MS));
+      manga.panels.attacker = slam(span(ms, 0, 150));
+      manga.panels.victim = slam(span(ms, 170, 320));
+      manga.panels.out = easeInOut(span(ms, 550, PANELS_MS));
       manga.pose(t);
       captions.forEach((caption, i) => {
-        const enter = slam(span(ms, i * 260 + 90, i * 260 + 300));
-        caption.hidden = enter === 0 || ms > 860;
+        const enter = slam(span(ms, i * 170 + 60, i * 170 + 220));
+        caption.hidden = enter === 0 || ms > 550;
         caption.style.translate = `${(1 - enter) * (i ? 120 : -120)}% 0`;
       });
     },
@@ -80,10 +83,10 @@ export function playFullScene(theatre: Theatre, attacker: Piece, victim: Piece, 
     },
   );
 
-  const { total, hit } = playAttack(pieceType(attacker), fight, done, PANELS_MS);
-  const length = total + 250;
+  const { total, hit } = playAttack(pieceType(attacker), fight, done, FULL_ATTACK_MS, PANELS_MS);
+  const length = total + 120;
   drawImpact(theatre, fight.to, hit, total, true);
   // Góc máy đổi trong lúc hai khung che kín màn hình
-  camera.actionShot(fight.from, fight.to, 480, length, RETURN_MS, () => document.body.classList.remove('cutscene'));
+  camera.actionShot(fight.from, fight.to, 335, length, RETURN_MS, () => document.body.classList.remove('cutscene'));
   return length;
 }

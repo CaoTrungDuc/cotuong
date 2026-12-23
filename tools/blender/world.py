@@ -258,18 +258,25 @@ KARSTS = [(-17, 34, 5.5, 17), (-30, 45, 8, 24), (4, 47, 6, 15), (17, 38, 5, 19),
 
 def karst(i, x, y, r, h):
     """Đảo đá vôi: vách dựng, ngấn nước lõm, đỉnh tròn mọc cây. Chỉ dựng nửa quay về phía sân."""
-    n, rows = 46, 34
+    n, rows = 54, 42
     a = math.atan2(-y, -x) + np.linspace(-2.05, 2.05, n)
+    blunt, taper = 3.2 + 2.4 * (i * .618 % 1), .04 + .2 * (i * .382 % 1)
+    lean = np.array([math.cos(i * 2.4), math.sin(i * 2.4)]) * .16 * r
     verts = []
     for k in range(rows):
-        t = k / (rows - 1)
-        blunt, taper = 2 + 2.6 * (i * .618 % 1), .1 + .4 * (i * .382 % 1)
-        body = (1 - t ** blunt) ** .6 * (1 - taper * t) * (.9 + .1 * smooth(0, .08, t))
+        t = 1 - (1 - k / (rows - 1)) ** 1.6
+        body = (1 - t ** blunt) ** .55 * (1 - taper * t)
+        # Ngấn nước lõm vào, rồi các bậc thềm so le theo tầng đá
+        body *= .82 + .18 * smooth(.02, .09, t)
+        # Lấy nhiễu theo vị trí trong khối, không theo hướng, để đỉnh không túm thành nếp
         cx, cy = np.cos(a), np.sin(a)
-        lobes = 1 + .34 * fbm(cx * 1.2 + i * 5, cy * 1.2, t * .9, 3, i) + .3 * fbm(cx * 2.6 + i, cy * 2.6, t * 1.7, 4, i + 50) - .16 * (1 - np.abs(noise(cx * 5 + i, cy * 5, t * .8, i + 70))) ** 3
-        tall = h * (1 + .75 * fbm(cx * 1.1 + i * 2, cy * 1.1, 0, 3, i + 9) * smooth(.3, 1, t) * (1 - t))
+        px, py, pz = cx * body + i * 5, cy * body, t * h / r
+        ledge = np.abs(((t * 5 + .8 * fbm(cx * 1.4 + i, cy * 1.4, 0, 2, i + 30)) % 1) - .5) * 2
+        lobes = 1 + .42 * fbm(px * 1.3, py * 1.3, pz * .9, 3, i) + .3 * fbm(px * 3.2, py * 3.2, pz * 1.5, 4, i + 50)
+        lobes -= .2 * (1 - np.abs(noise(px * 4.5, py * 4.5, pz * .7, i + 70))) ** 4 + .07 * (1 - ledge) ** 2 * smooth(.08, .2, t)
         rr = r * body * lobes
-        verts += list(zip(x + cx * rr, y + cy * rr * .85, WATER - .6 + t * tall + .5 * fbm(cx * 3, cy * 3, t * 6 + i, 3, 2) * (1 - t)))
+        tall = h * (1 + .5 * fbm(cx * body * 1.6 + i * 2, cy * body * 1.6, 0, 3, i + 9) * smooth(.35, 1, t))
+        verts += list(zip(x + cx * rr + lean[0] * t * t, y + cy * rr * .85 + lean[1] * t * t, WATER - .6 + t * tall))
     o = mesh('karst', verts, sheet(rows, n, False), 'cliff')
     unwrap(o, rows, n, i % 4 / 4, i // 4 / 4, .25, .25)
     return o

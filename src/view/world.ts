@@ -1,5 +1,5 @@
 import {
-  BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, EquirectangularReflectionMapping, Group, LinearFilter,
+  BufferAttribute, BufferGeometry, CanvasTexture, Color, DataTexture, DoubleSide, EquirectangularReflectionMapping, Group, LinearFilter,
   LinearMipmapLinearFilter, Mesh, MeshBasicMaterial, MeshStandardMaterial, NoColorSpace, PlaneGeometry, RepeatWrapping,
   RGBAFormat, SRGBColorSpace, ShaderMaterial, TextureLoader, UniformsLib, UniformsUtils, Vector3,
   type IUniform, type Object3D, type Texture,
@@ -109,7 +109,7 @@ export function createWorld({ textures: t, meshes }: WorldAssets, time: IUniform
     new Mesh(meshes.leaves, leaves),
     createPaving(t.paving, t.groundLight),
     createBoard(t, time),
-    createSea(t.sky, t.seaLight, time),
+    createSea(t.sky, t.seaLight, createShore(meshes.karst), time),
     createPetals(time),
   );
   return group;
@@ -126,6 +126,11 @@ function createPaving(map: Texture, lightMap: Texture): Mesh {
 }
 
 /** Mặt bàn nhận nắng và bóng quân cờ thật, thân bàn nằm trong nhóm `props`. */
+/** 1 khi Đen ngồi phía người xem: tráo màu hai cung, còn chữ trên sông vẫn xuôi chiều. */
+export const boardTurn = { value: 0 };
+/** 1 lúc ăn mừng thắng ván: cánh đào rơi dày hơn. */
+export const festivity = { value: 0 };
+
 function createBoard(t: WorldAssets['textures'], time: IUniform<number>): Mesh {
   const geometry = new PlaneGeometry((BOARD_HALF_X + BOARD_FRAME) * 2, (BOARD_HALF_Z + BOARD_FRAME) * 2).rotateX(-Math.PI / 2);
   const material = new MeshStandardMaterial({
@@ -133,15 +138,18 @@ function createBoard(t: WorldAssets['textures'], time: IUniform<number>): Mesh {
   });
   // Nắng lọc qua tán đào và tùng, lay động trên góc bàn phía mặt trời
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uTime = time;
+    Object.assign(shader.uniforms, { uTime: time, uTurn: boardTurn });
     shader.vertexShader = `varying vec2 vSpot;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = position.xz;');
-    shader.fragmentShader = `varying vec2 vSpot; uniform float uTime;
+    shader.fragmentShader = `varying vec2 vSpot; uniform float uTime, uTurn;
       float leafNoise(vec2 p) {
         vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         #define H(q) fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453)
         return mix(mix(H(i), H(i + vec2(1, 0)), f.x), mix(H(i + vec2(0, 1)), H(i + vec2(1, 1)), f.x), f.y);
       }
-      ${shader.fragmentShader}`.replace('#include <opaque_fragment>', `
+      ${shader.fragmentShader}`.replace('#include <map_fragment>', `
+        bool palace = uTurn > 0.5 && abs(vSpot.x) < 1.0 && abs(abs(vSpot.y) - 3.5) < 1.0;
+        diffuseColor *= textureGrad(map, palace ? 1.0 - vMapUv : vMapUv, dFdx(vMapUv), dFdy(vMapUv));`)
+      .replace('#include <opaque_fragment>', `
         vec2 sway = 0.12 * vec2(sin(uTime * 0.7 + vSpot.y * 0.6), cos(uTime * 0.55 + vSpot.x * 0.5));
         float crown = leafNoise(vSpot * 0.62 + sway * 0.4 + 4.0) * 0.6 + leafNoise(vSpot * 2.3 + sway * 1.6) * 0.28 + leafNoise(vSpot * 5.6 + sway * 3.0) * 0.12;
         float reach = smoothstep(-1.5, 9.0, -vSpot.x - vSpot.y * 0.75);
@@ -181,7 +189,34 @@ function createRipples(): DataTexture {
   return texture;
 }
 
-function createSea(sky: Texture, light: Texture, time: IUniform<number>): Mesh {
+/** Độ gần bờ của mặt vịnh quanh sân (200 x 200 m), vẽ từ chính các đỉnh lưới ở mép nước. */
+function createShore(...islands: BufferGeometry[]): CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, size, size);
+  const scale = size / 200;
+  // Chồng từ rộng mờ tới hẹp đậm, ra một dốc sáng dần vào bờ
+  for (let step = 1; step <= 10; step++) {
+    const radius = (3.4 * (1 - step / 11)) * scale;
+    ctx.fillStyle = `rgb(${step * 25} 0 0)`;
+    ctx.beginPath();
+    for (const { attributes: { position } } of islands) {
+      for (let i = 0; i < position!.count; i++) {
+        if (Math.abs(position!.getY(i) - WATER) > 0.75) continue;
+        const x = (position!.getX(i) + 100) * scale, y = (position!.getZ(i) + 150) * scale;
+        ctx.moveTo(x + radius, y);
+        ctx.arc(x, y, radius, 0, 7);
+      }
+    }
+    ctx.fill();
+  }
+  return new CanvasTexture(canvas);
+}
+
+function createSea(sky: Texture, light: Texture, shore: Texture, time: IUniform<number>): Mesh {
   const material = new ShaderMaterial({
     uniforms: UniformsUtils.merge([UniformsLib.fog, { uSun: { value: SUN } }]),
     fog: true,
@@ -193,7 +228,7 @@ function createSea(sky: Texture, light: Texture, time: IUniform<number>): Mesh {
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
-    fragmentShader: `uniform float uTime; uniform vec3 uSun; uniform sampler2D uSky, uLight, uRipples; varying vec3 vWorld;
+    fragmentShader: `uniform float uTime; uniform vec3 uSun; uniform sampler2D uSky, uLight, uRipples, uShore; varying vec3 vWorld;
       #include <common>
       #include <fog_pars_fragment>
       void main() {
@@ -212,11 +247,19 @@ function createSea(sky: Texture, light: Texture, time: IUniform<number>): Mesh {
         vec2 at = vec2((p.x + 100.0) / 200.0, (50.0 - p.y) / 200.0);
         vec2 inside = smoothstep(0.0, 0.08, at) * smoothstep(1.0, 0.92, at);
         vec3 lit = mix(vec3(1.5, 1.4, 1.25), texture2D(uLight, at + slope * 0.004).rgb * ${LIGHT_RANGE.toFixed(1)}, inside.x * inside.y);
-        vec3 deep = mix(vec3(0.010, 0.115, 0.120), vec3(0.030, 0.230, 0.200), clamp(0.45 + slope.x * 0.35 + fine.x * 0.55, 0.0, 1.0)) * lit;
-        float fresnel = 0.03 + 0.97 * pow(1.0 - max(dot(-view, n), 0.0), 5.0);
+        vec3 deep = mix(vec3(0.010, 0.085, 0.098), vec3(0.030, 0.170, 0.160), clamp(0.45 + slope.x * 0.35 + fine.x * 0.55, 0.0, 1.0)) * lit;
+        // Nông sâu loang lổ, nhạt dần khi vào sát chân đảo
+        float shore = texture2D(uShore, at).r * inside.x * inside.y;
+        float shoal = texture2D(uRipples, p * 0.004).r;
+        deep = mix(deep * (0.8 + 0.4 * shoal), vec3(0.05, 0.27, 0.23) * lit, shore * 0.55);
+        float fresnel = 0.07 + 0.93 * pow(1.0 - max(dot(-view, n), 0.0), 5.0);
         vec3 color = mix(deep, sky, fresnel * clamp(0.35 + lit.g * 0.5, 0.0, 1.0));
         color += vec3(1.0, 0.82, 0.58) * pow(max(dot(r, uSun), 0.0), 260.0) * 3.0 * step(0.9, lit.r);
         color += vec3(1.0, 0.9, 0.7) * smoothstep(0.52, 0.85, fine.x - slope.y * 0.5) * 0.5 * clamp(lit.r - 0.6, 0.0, 1.0);
+        // Bọt trắng viền chân đá, thở ra thở vào theo sóng
+        float lap = shore + 0.05 * sin(uTime * 0.8 + p.x * 0.7 + p.y * 0.5) + (fine.x + slope.y) * 0.16;
+        float foam = smoothstep(0.84, 0.92, lap) + 0.4 * smoothstep(0.035, 0.0, abs(lap - 0.62));
+        color = mix(color, vec3(0.92, 0.93, 0.88) * min(lit, vec3(1.3)), min(1.0, foam) * 0.62);
         gl_FragColor = vec4(color, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -224,13 +267,13 @@ function createSea(sky: Texture, light: Texture, time: IUniform<number>): Mesh {
       }`,
   });
   // Gán sau khi merge để giữ nguyên texture và đồng hồ dùng chung
-  Object.assign(material.uniforms, { uTime: time, uSky: { value: sky }, uLight: { value: light }, uRipples: { value: createRipples() } });
+  Object.assign(material.uniforms, { uTime: time, uSky: { value: sky }, uLight: { value: light }, uRipples: { value: createRipples() }, uShore: { value: shore } });
   return new Mesh(new PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2).translate(0, WATER, 0), material);
 }
 
 /** Cánh đào rơi lả tả, một lệnh vẽ, vị trí tính theo đồng hồ. */
 function createPetals(time: IUniform<number>): Mesh {
-  const count = 46;
+  const count = 200;
   const position: number[] = [];
   const seed: number[] = [];
   const index: number[] = [];
@@ -247,8 +290,8 @@ function createPetals(time: IUniform<number>): Mesh {
   geometry.setIndex(index);
   const mesh = new Mesh(geometry, new ShaderMaterial({
     side: DoubleSide,
-    uniforms: { uTime: time },
-    vertexShader: `uniform float uTime; attribute vec3 seed; varying float vTone;
+    uniforms: { uTime: time, uParty: festivity },
+    vertexShader: `uniform float uTime, uParty; attribute vec3 seed; varying float vTone;
       void main() {
         float t = fract(uTime * (0.045 + 0.03 * seed.x) + seed.y);
         float a = uTime * (1.2 + seed.z * 2.0) + seed.x * 40.0;
@@ -258,7 +301,7 @@ function createPetals(time: IUniform<number>): Mesh {
         vec3 start = vec3(-9.5 + seed.x * 5.0, 3.6 + seed.z * 1.6, -9.0 + seed.y * 4.0);
         vec3 p = start + vec3(t * (6.0 + 8.0 * seed.z) + 0.35 * sin(a * 0.5), -t * 6.2, t * (5.0 + 9.0 * seed.x));
         vTone = 0.6 + 0.4 * sin(a);
-        q *= smoothstep(0.0, 0.05, t) * step(${(GROUND + 0.02).toFixed(2)}, p.y);
+        q *= smoothstep(0.0, 0.05, t) * step(${(GROUND + 0.02).toFixed(2)}, p.y) * step(seed.z, 0.23 + uParty);
         gl_Position = projectionMatrix * viewMatrix * vec4(p + q, 1.0);
       }`,
     fragmentShader: `varying float vTone;

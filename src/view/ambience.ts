@@ -1,6 +1,6 @@
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh,
-  PlaneGeometry, ShaderMaterial, type IUniform,
+  AdditiveBlending, BackSide, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh,
+  PlaneGeometry, ShaderMaterial, UniformsLib, UniformsUtils, type IUniform,
 } from 'three';
 
 const WATER = -14;
@@ -17,7 +17,7 @@ const OUTPUT = '#include <tonemapping_fragment>\n#include <colorspace_fragment>'
 /** Những thứ khiến cảnh sống động: sương, thuyền buồm, chim, khói lư hương, quầng đèn. Mỗi thứ một lệnh vẽ. */
 export function createAmbience(time: IUniform<number>): Group {
   const group = new Group();
-  group.add(createMist(time), createBoats(time), createBirds(time), createSmoke(time), createGlow(time));
+  group.add(createHaze(), createMist(time), createBoats(time), createBirds(time), createSmoke(time), createGlow(time));
   return group;
 }
 
@@ -47,6 +47,23 @@ function sprites(geometry: BufferGeometry, material: ShaderMaterial, order: numb
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;
   mesh.renderOrder = order;
+  return mesh;
+}
+
+/** Lớp hơi nước đọng ở chân trời: nuốt chân núi xa và xoá đường cắt giữa trời với vịnh. */
+function createHaze(): Mesh {
+  const mesh = new Mesh(new CylinderGeometry(300, 300, 240, 32, 1, true), new ShaderMaterial({
+    side: BackSide, transparent: true, depthWrite: false, fog: true, uniforms: UniformsUtils.clone(UniformsLib.fog),
+    vertexShader: 'varying vec3 vWorld; void main() { vWorld = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vWorld, 1.0); }',
+    fragmentShader: `varying vec3 vWorld; uniform vec3 fogColor;
+      void main() {
+        float rise = normalize(vWorld - cameraPosition).y;
+        // Mép mặt nước nằm thấp hơn chân trời một chút nên sương phải phủ xuống quá đó rồi mới tan
+        gl_FragColor = vec4(fogColor, rise > 0.0 ? 0.97 * exp(-rise / 0.055) : 0.97 * smoothstep(-0.12, -0.035, rise));
+      }`,
+  }));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -1;
   return mesh;
 }
 

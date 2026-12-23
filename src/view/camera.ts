@@ -3,7 +3,7 @@ import { easeInOut, type Timeline } from '../fx/timeline';
 import { BOARD_HALF_X, BOARD_HALF_Z } from './layout';
 
 /** Góc nghiêng so với mặt bàn. */
-const PLAY_ANGLE = (49 * Math.PI) / 180;
+const PLAY_ANGLE = (43 * Math.PI) / 180;
 /** Giới hạn khi người chơi tự xoay. */
 const LOWEST = (24 * Math.PI) / 180;
 const WIDEST = (60 * Math.PI) / 180;
@@ -12,6 +12,8 @@ const PLAY_FOV = 35;
 /** Góc cận của cảnh ăn quân: ống kính rộng, thấp, cho có lực. */
 const ACTION_FOV = 50;
 const ACTION_ANGLE = (33 * Math.PI) / 180;
+/** Màn hình chào: đứng thấp cuối sân nhìn ra vịnh. */
+const INTRO_FOV = 46;
 /** Khối phải luôn thấy trọn: bàn cờ, và quân đứng ở hàng xa nhất. */
 const CORNERS = [-1, 1].flatMap((x) =>
   ([[-1, 0.75], [1, -0.4], [1, 0.3]] as const).map(([z, y]) => new Vector3(x * (BOARD_HALF_X + 0.4), y, z * (BOARD_HALF_Z + 0.4))),
@@ -38,8 +40,11 @@ export class BoardCamera {
   private yaw = 0;
   /** 0 ở góc chơi, 1 ở góc cận. */
   close = 0;
+  /** 1 ở màn hình chào, 0 khi chơi. */
+  intro = 0;
   private readonly rest = new PerspectiveCamera();
   private readonly shot = new PerspectiveCamera();
+  private readonly vista = new PerspectiveCamera();
   private readonly jitter = new Vector3();
   private region: Region = { x: 0, y: 0, width: 1, height: 1 };
   private canvas = { width: 1, height: 1 };
@@ -54,6 +59,7 @@ export class BoardCamera {
   resize(canvasWidth: number, canvasHeight: number, region: Region): void {
     this.region = region;
     this.canvas = { width: canvasWidth, height: canvasHeight };
+    this.placeVista(0);
     this.fit();
   }
 
@@ -70,11 +76,35 @@ export class BoardCamera {
     });
   }
 
+  /** Bay ra màn hình chào hoặc bay về góc chơi. */
+  setIntro(on: boolean, duration: number): void {
+    const from = this.intro;
+    const to = on ? 1 : 0;
+    this.timeline.add(duration, (t) => {
+      this.intro = from + (to - from) * easeInOut(t);
+      this.apply();
+    });
+  }
+
+  /** Ở màn hình chào, máy lững lờ đưa qua đưa lại. */
+  drift(now: number): void {
+    if (this.intro === 0) return;
+    this.placeVista(Math.sin(now / 9000));
+    this.apply();
+  }
+
+  private placeVista(sway: number): void {
+    const { width, height } = this.canvas;
+    const tall = width < height;
+    this.vista.position.set((tall ? 1.4 : 4.5) + sway * 1.6, tall ? 8.6 : 4.6, tall ? 23 : 15.5);
+    this.vista.lookAt((tall ? -0.5 : 0) + sway * 0.4, tall ? -2.6 : 1.7, -5);
+  }
+
   /** Người chơi kéo để xoay quanh bàn cờ (radian). Ở góc nhìn từ trên thì không xoay. */
   orbit(turn: number, tilt: number): void {
-    if (this.topView || this.close > 0) return;
+    if (this.topView || this.close > 0 || this.intro > 0) return;
     this.yaw = Math.min(WIDEST, Math.max(-WIDEST, this.yaw + turn));
-    this.angle = Math.min(PLAY_ANGLE + 0.25, Math.max(LOWEST, this.angle + tilt));
+    this.angle = Math.min(PLAY_ANGLE + 0.35, Math.max(LOWEST, this.angle + tilt));
     this.fit();
   }
 
@@ -122,17 +152,22 @@ export class BoardCamera {
     );
   }
 
-  /** Trộn góc chơi, góc cận và rung thành vị trí thật của máy. */
+  /** Trộn góc chơi, màn hình chào, góc cận và rung thành vị trí thật của máy. */
   private apply(): void {
-    const { camera, rest, shot, close, region, canvas } = this;
-    camera.position.lerpVectors(rest.position, shot.position, close).add(this.jitter);
-    camera.quaternion.slerpQuaternions(rest.quaternion, shot.quaternion, close);
-    camera.fov = PLAY_FOV + (ACTION_FOV - PLAY_FOV) * close;
-    const mix = (a: number, b: number) => a + (b - a) * close;
-    const width = mix(region.width, canvas.width);
-    const height = mix(region.height, canvas.height);
+    const { camera, rest, vista, shot, close, intro, region, canvas } = this;
+    camera.position.lerpVectors(rest.position, vista.position, intro).lerp(shot.position, close).add(this.jitter);
+    camera.quaternion.slerpQuaternions(rest.quaternion, vista.quaternion, intro).slerp(shot.quaternion, close);
+    // Màn rộng: bàn cờ dạt sang phải, nhường bên trái cho tên game và các lựa chọn
+    const aside = canvas.width >= 900 ? canvas.width * 0.15 : 0;
+    const mix = (play: number, open: number, action: number) => {
+      const wide = play + (open - play) * intro;
+      return wide + (action - wide) * close;
+    };
+    camera.fov = mix(PLAY_FOV, INTRO_FOV, ACTION_FOV);
+    const width = mix(region.width, canvas.width, canvas.width);
+    const height = mix(region.height, canvas.height, canvas.height);
     camera.aspect = width / height;
-    camera.setViewOffset(width, height, -mix(region.x, 0), -mix(region.y, 0), canvas.width, canvas.height);
+    camera.setViewOffset(width, height, -mix(region.x, aside, 0), -mix(region.y, 0, 0), canvas.width, canvas.height);
     camera.updateMatrixWorld();
   }
 

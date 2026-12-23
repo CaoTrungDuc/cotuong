@@ -95,14 +95,20 @@ export function createWorld({ textures: t, meshes }: WorldAssets, time: IUniform
       transformed.y += sin(uTime * 1.6 + position.z * 2.1 + position.x * 1.3) * 0.012;`);
   };
 
+  // Chỗ bụi cây che kín thì ảnh nướng đen hẳn, nâng lên thành màu rêu
+  const hill = baked(t.hill);
+  hill.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb += vec3(0.055, 0.075, 0.022) * exp(-diffuseColor.g * 14.0)\n  * (0.75 + 0.35 * sin(vMapUv.x * 900.0 + 3.0 * sin(vMapUv.y * 210.0)) * sin(vMapUv.y * 260.0 + 2.0 * sin(vMapUv.x * 700.0)));');
+  };
+
   group.add(
     new Mesh(meshes.props, baked(t.props)),
-    new Mesh(meshes.hill, baked(t.hill)),
+    new Mesh(meshes.hill, hill),
     new Mesh(meshes.karst, baked(t.karst)),
     new Mesh(meshes.wood, new MeshBasicMaterial({ vertexColors: true })),
     new Mesh(meshes.leaves, leaves),
     createPaving(t.paving, t.groundLight),
-    createBoard(t),
+    createBoard(t, time),
     createSea(t.sky, t.seaLight, time),
     createPetals(time),
   );
@@ -120,11 +126,29 @@ function createPaving(map: Texture, lightMap: Texture): Mesh {
 }
 
 /** Mặt bàn nhận nắng và bóng quân cờ thật, thân bàn nằm trong nhóm `props`. */
-function createBoard(t: WorldAssets['textures']): Mesh {
+function createBoard(t: WorldAssets['textures'], time: IUniform<number>): Mesh {
   const geometry = new PlaneGeometry((BOARD_HALF_X + BOARD_FRAME) * 2, (BOARD_HALF_Z + BOARD_FRAME) * 2).rotateX(-Math.PI / 2);
-  const mesh = new Mesh(geometry, new MeshStandardMaterial({
+  const material = new MeshStandardMaterial({
     map: t.boardColor, normalMap: t.boardNormal, aoMap: t.boardOrm, roughnessMap: t.boardOrm, metalnessMap: t.boardOrm, metalness: 0.7, roughness: 1,
-  }));
+  });
+  // Nắng lọc qua tán đào và tùng, lay động trên góc bàn phía mặt trời
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uTime = time;
+    shader.vertexShader = `varying vec2 vSpot;\n${shader.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot = position.xz;');
+    shader.fragmentShader = `varying vec2 vSpot; uniform float uTime;
+      float leafNoise(vec2 p) {
+        vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        #define H(q) fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453)
+        return mix(mix(H(i), H(i + vec2(1, 0)), f.x), mix(H(i + vec2(0, 1)), H(i + vec2(1, 1)), f.x), f.y);
+      }
+      ${shader.fragmentShader}`.replace('#include <opaque_fragment>', `
+        vec2 sway = 0.12 * vec2(sin(uTime * 0.7 + vSpot.y * 0.6), cos(uTime * 0.55 + vSpot.x * 0.5));
+        float crown = leafNoise(vSpot * 0.62 + sway * 0.4 + 4.0) * 0.6 + leafNoise(vSpot * 2.3 + sway * 1.6) * 0.28 + leafNoise(vSpot * 5.6 + sway * 3.0) * 0.12;
+        float reach = smoothstep(-1.5, 9.0, -vSpot.x - vSpot.y * 0.75);
+        outgoingLight *= 1.0 - 0.5 * smoothstep(0.62, 0.42, crown + 0.35 - reach * 0.72) * vec3(0.92, 0.88, 0.76);
+        #include <opaque_fragment>`);
+  };
+  const mesh = new Mesh(geometry, material);
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -177,9 +201,10 @@ function createSea(sky: Texture, light: Texture, time: IUniform<number>): Mesh {
         vec2 slope = texture2D(uRipples, p * 0.045 + uTime * vec2(0.006, 0.004)).rg
                    + texture2D(uRipples, p.yx * 0.11 - uTime * vec2(0.009, 0.005)).rg
                    + texture2D(uRipples, p * 0.013 + uTime * vec2(-0.002, 0.003)).rg - 1.506;
+        vec2 fine = texture2D(uRipples, p * 0.31 + uTime * vec2(0.013, -0.017)).rg + texture2D(uRipples, p.yx * 0.47 - uTime * vec2(0.021, 0.011)).rg - 1.004;
         vec3 view = normalize(vWorld - cameraPosition);
         float calm = 0.34 / (1.0 + length(vWorld - cameraPosition) * 0.012);
-        vec3 n = normalize(vec3(slope.x * calm, 1.0, slope.y * calm));
+        vec3 n = normalize(vec3((slope.x + fine.x * 0.8) * calm, 1.0, (slope.y + fine.y * 0.8) * calm));
         vec3 r = reflect(view, n);
         r.y = abs(r.y);
         vec3 sky = textureLod(uSky, vec2(atan(r.z, r.x) * RECIPROCAL_PI2 + 0.5, asin(clamp(r.y, -1.0, 1.0)) * RECIPROCAL_PI + 0.5), 2.0).rgb * ${BAKE_RANGE.toFixed(1)};
@@ -187,10 +212,11 @@ function createSea(sky: Texture, light: Texture, time: IUniform<number>): Mesh {
         vec2 at = vec2((p.x + 100.0) / 200.0, (50.0 - p.y) / 200.0);
         vec2 inside = smoothstep(0.0, 0.08, at) * smoothstep(1.0, 0.92, at);
         vec3 lit = mix(vec3(1.5, 1.4, 1.25), texture2D(uLight, at + slope * 0.004).rgb * ${LIGHT_RANGE.toFixed(1)}, inside.x * inside.y);
-        vec3 deep = mix(vec3(0.010, 0.115, 0.120), vec3(0.030, 0.230, 0.200), clamp(slope.x + 0.5, 0.0, 1.0)) * lit;
+        vec3 deep = mix(vec3(0.010, 0.115, 0.120), vec3(0.030, 0.230, 0.200), clamp(0.45 + slope.x * 0.35 + fine.x * 0.55, 0.0, 1.0)) * lit;
         float fresnel = 0.03 + 0.97 * pow(1.0 - max(dot(-view, n), 0.0), 5.0);
         vec3 color = mix(deep, sky, fresnel * clamp(0.35 + lit.g * 0.5, 0.0, 1.0));
         color += vec3(1.0, 0.82, 0.58) * pow(max(dot(r, uSun), 0.0), 260.0) * 3.0 * step(0.9, lit.r);
+        color += vec3(1.0, 0.9, 0.7) * smoothstep(0.52, 0.85, fine.x - slope.y * 0.5) * 0.5 * clamp(lit.r - 0.6, 0.0, 1.0);
         gl_FragColor = vec4(color, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

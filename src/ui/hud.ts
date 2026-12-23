@@ -41,11 +41,20 @@ export class Hud {
   private finished = false;
   private toastTimer = 0;
 
-  constructor(actions: { newGame: (opponent: Opponent) => void; undo: () => void; toggleTopView: () => void }) {
+  constructor(private readonly actions: { newGame: (opponent: Opponent) => void; undo: () => void; toggleTopView: () => void; openIntro: (open: boolean) => void }) {
     this.undo.addEventListener('click', actions.undo);
     this.top.addEventListener('click', actions.toggleTopView);
     get('new-game').addEventListener('click', () => this.askNewGame(true));
     get('setup-cancel').addEventListener('click', () => this.setup.close());
+    // Đóng bằng nút hay phím Esc đều bay về bàn cờ
+    this.setup.addEventListener('close', () => {
+      document.body.classList.remove('intro');
+      actions.openIntro(false);
+    });
+    // Lần đầu chưa có ván nào để quay lại
+    this.setup.addEventListener('cancel', (event) => {
+      if (get('setup-cancel').hidden) event.preventDefault();
+    });
     this.setup.querySelector('form')!.addEventListener('submit', (event) => {
       event.preventDefault();
       this.setup.close();
@@ -63,6 +72,8 @@ export class Hud {
   askNewGame(canCancel: boolean): void {
     get('setup-cancel').hidden = !canCancel;
     get('setup-warning').hidden = this.undo.disabled || !canCancel || this.finished;
+    document.body.classList.add('intro');
+    if (canCancel) this.actions.openIntro(true);
     this.setup.showModal();
   }
 
@@ -86,7 +97,11 @@ export class Hud {
     this.toast.classList.remove('show');
   }
 
-  showResult(title: string, detail: string): void {
+  showResult(title: string, detail: string, winner: Side | null): void {
+    const stamp = this.result.querySelector<HTMLElement>('.stamp')!;
+    stamp.hidden = winner === null;
+    stamp.dataset.side = String(winner);
+    stamp.textContent = winner === null ? '' : GLYPHS[1][winner];
     get('result-title').textContent = title;
     get('result-detail').textContent = detail;
     if (!this.result.open) this.result.showModal();

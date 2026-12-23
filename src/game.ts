@@ -15,6 +15,7 @@ import { EffectPool } from './fx/effects';
 import { Timeline } from './fx/timeline';
 import { Hud, type Opponent } from './ui/hud';
 import { SIDE_NAMES, reasonText, resultText, turnText } from './ui/messages';
+import { createAmbience } from './view/ambience';
 import { BoardCamera } from './view/camera';
 import { listenForInput } from './view/input';
 import { Markers } from './view/markers';
@@ -27,6 +28,8 @@ const MOVE_MS = 320;
 const CHECK_MS = 850;
 const SHAKE_MS = 420;
 const CAMERA_MS = 450;
+const INTRO_OPEN_MS = 900;
+const INTRO_LEAVE_MS = 1500;
 /** Kéo 1 px thì xoay chừng này radian. */
 const ORBIT_SPEED = 0.006;
 /** Máy đi nhanh mấy cũng chờ chừng này để người chơi kịp thấy nước của mình. */
@@ -43,8 +46,8 @@ export class Game {
   private readonly timeline = new Timeline();
   private readonly createPiece = createPieceFactory();
   private readonly pieces = new PieceLayer(this.createPiece, this.timeline);
-  private readonly markers = new Markers();
   private readonly effects = new EffectPool(this.timeline);
+  private readonly markers: Markers;
   private readonly comic: ComicText;
   private readonly stage: Stage;
   private readonly theatre: Theatre;
@@ -71,8 +74,9 @@ export class Game {
     const element = (id: string) => document.getElementById(id)!;
     this.camera = new BoardCamera(this.timeline);
     this.stage = new Stage(canvas, element('region'), this.camera, this.timeline, () => this.reducedMotion.matches, this.createPiece, world);
+    this.markers = new Markers(this.stage.time);
     this.effects.warmUp();
-    this.stage.add(createWorld(world, this.stage.time), this.markers.root, this.pieces.root, this.effects.root);
+    this.stage.add(createWorld(world, this.stage.time), createAmbience(this.stage.time), this.markers.root, this.pieces.root, this.effects.root);
     this.comic = new ComicText(element('impact'), element('banner'), this.timeline, this.stage.toScreen);
     this.theatre = {
       timeline: this.timeline,
@@ -85,12 +89,14 @@ export class Game {
       newGame: (opponent) => this.newGame(opponent),
       undo: () => this.undo(),
       toggleTopView: () => this.toggleTopView(),
+      openIntro: (open) => this.openIntro(open),
     });
     listenForInput(canvas, this.camera.camera, (sq) => this.tap(sq), (dx, dy) => {
       this.camera.orbit(-dx * ORBIT_SPEED, dy * ORBIT_SPEED);
       this.stage.invalidate();
     });
     this.newGame('human');
+    this.camera.intro = 1;
     this.hud.askNewGame(false);
   }
 
@@ -130,6 +136,11 @@ export class Game {
     this.hud.hush();
     this.refresh();
     this.letAiMove();
+  }
+
+  private openIntro(open: boolean): void {
+    this.camera.setIntro(open, this.time(open ? INTRO_OPEN_MS : INTRO_LEAVE_MS));
+    this.stage.invalidate();
   }
 
   private toggleTopView(): void {
@@ -211,7 +222,8 @@ export class Game {
     this.busyUntil = performance.now() + length;
     if (this.status.over) {
       const { title, detail } = resultText(this.status);
-      this.after(length, RESULT_DELAY_MS, () => this.hud.showResult(title, detail));
+      const { winner } = this.status;
+      this.after(length, RESULT_DELAY_MS, () => this.hud.showResult(title, detail, winner));
     }
     this.letAiMove();
   }

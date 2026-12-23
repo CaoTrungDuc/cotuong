@@ -40,6 +40,6 @@ https://github.com/SunneV/Eteru-ThreeJS-VFX, tác giả SunneV, giấy phép Apa
 
 `src/vendor/eteru` là một phần của dự án này, dùng cho hiệu ứng ăn quân. Giấy phép và danh sách file đã sửa nằm trong thư mục đó.
 
-## Dela Gothic One, Baloo 2
+## Dela Gothic One, Yeseva One, Alegreya Sans
 
-Chữ hiệu ứng và chữ giao diện, giấy phép SIL OFL 1.1, xem `src/assets/dela.LICENSE.txt` và `src/assets/baloo.LICENSE.txt`.
+Chữ hiệu ứng, chữ tiêu đề và chữ nhỏ, giấy phép SIL OFL 1.1, xem `src/assets/dela.LICENSE.txt`, `src/assets/yeseva.LICENSE.txt` và `src/assets/alegreya.LICENSE.txt`.

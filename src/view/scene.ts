@@ -106,13 +106,16 @@ export class Stage {
     this.lastFrame = now;
     this.dirty = false;
     this.renderer.shadowMap.needsUpdate = busy;
-    if (!this.still()) this.time.value = now / 1000;
+    if (!this.still()) {
+      this.time.value = now / 1000;
+      this.view.drift(now);
+    }
     this.timeline.tick(now);
     this.render();
   }
 
   private render(): void {
-    const stand = 1 - this.view.topness * (1 - this.view.close);
+    const stand = 1 - this.view.topness * (1 - this.view.close) * (1 - this.view.intro);
     pieceUniforms.uStand.value = stand;
     if (this.manga.active) this.manga.render(this.renderer, this.scene, this.view.camera, stand);
     else this.renderer.render(this.scene, this.view.camera);

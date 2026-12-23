@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "sculpt": "node tools/sculpt/bake.ts",
     "test": "vitest run",
     "build": "tsc -p tsconfig.engine.json && tsc && vite build",
     "preview": "vite preview"

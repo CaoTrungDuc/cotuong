@@ -3,12 +3,14 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { makePiece, type PieceType, type Side } from './engine/types';
 import { loadHanFont } from './view/materials';
 import { FACES, type Face, type PieceActor } from './view/pieces/actor';
-import { createPieceFactory, pieceUniforms } from './view/pieces/factory';
+import { createPieceFactory } from './view/pieces/factory';
+import { loadStatues } from './view/pieces/statue';
+import { addReflections } from './view/studio';
 
 /** Trang xem quân: kéo để xoay, bấm để đổi biểu cảm. */
 const FACE_NAMES: Record<Face, string> = { normal: 'Thường', fierce: 'Hăng', panic: 'Hoảng', dizzy: 'Choáng', smug: 'Đắc ý' };
 
-await loadHanFont();
+await Promise.all([loadHanFont(), loadStatues()]);
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const renderer = new WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -17,6 +19,8 @@ const scene = new Scene();
 const sun = new DirectionalLight('#fff0d8', 2.6);
 sun.position.set(-4, 8, 5);
 scene.add(sun, new HemisphereLight('#ffffff', '#c9a7ff', 1.3));
+
+addReflections(renderer, scene, 0.5);
 
 const create = createPieceFactory();
 const actors: PieceActor[] = [];
@@ -51,12 +55,10 @@ const resize = () => {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   camera.position.set(0, 0.82, 0.57).multiplyScalar(Math.max(7, 16 / camera.aspect)).add(controls.target);
-  pieceUniforms.uPixel.value.set(3 / w, 3 / h);
 };
 addEventListener('resize', resize);
 resize();
-renderer.setAnimationLoop((now) => {
-  pieceUniforms.uTime.value = now / 1000;
+renderer.setAnimationLoop(() => {
   controls.update();
   renderer.render(scene, camera);
 });

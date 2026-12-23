@@ -4,6 +4,7 @@ import {
 import type { Timeline } from '../fx/timeline';
 import type { BoardCamera } from './camera';
 import { pieceUniforms } from './pieces/factory';
+import { addReflections } from './studio';
 
 /** Khi chỉ có quân nhún nhảy và nước chảy thì vẽ chừng 30 hình/giây là đủ, đỡ nóng máy. */
 const IDLE_FRAME_MS = 30;
@@ -29,6 +30,8 @@ export class Stage {
     this.renderer.setClearColor('#4a3580');
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false; // chỉ dựng lại bóng khi có quân di chuyển
+    addReflections(this.renderer, this.scene, 0.5);
 
     const sun = new DirectionalLight('#ffe3bd', 2.7);
     sun.position.set(-6, 12, 5);
@@ -78,8 +81,8 @@ export class Stage {
     if (width === 0 || height === 0 || box.width === 0 || box.height === 0) return;
     const origin = this.canvas.getBoundingClientRect();
     this.renderer.setSize(width, height, false);
-    pieceUniforms.uPixel.value.set(2.6 / width, 2.6 / height);
     this.view.resize(width, height, { x: box.x - origin.x, y: box.y - origin.y, width: box.width, height: box.height });
+    this.renderer.shadowMap.needsUpdate = true;
     this.render(); // vẽ ngay để không nháy khi đổi cỡ
   }
 
@@ -88,6 +91,7 @@ export class Stage {
     if (!busy && (this.still() || now - this.lastFrame < IDLE_FRAME_MS)) return;
     this.lastFrame = now;
     this.dirty = false;
+    this.renderer.shadowMap.needsUpdate = busy;
     if (!this.still()) this.time.value = now / 1000;
     this.timeline.tick(now);
     this.render();

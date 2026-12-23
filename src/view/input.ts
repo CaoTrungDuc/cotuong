@@ -1,7 +1,7 @@
 import { Plane, Raycaster, Vector2, Vector3, type Camera } from 'three';
 import type { Square } from '../engine/types';
 import { nearestSquare } from './layout';
-import { DISC_HEIGHT } from './pieces/shapes';
+import { DISC_HEIGHT } from './pieces/statue';
 
 const TAP_SLOP = 14; // px, ngón tay xê dịch trong khoảng này vẫn tính là chạm
 

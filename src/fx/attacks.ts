@@ -163,6 +163,13 @@ const ATTACKS: Record<PieceType, Attack> = {
   },
 };
 
+/** Đứng hình một nhịp ngay lúc trúng đòn cho cú đánh có lực. */
+const HOLD_MS = 90;
+function holdAt(ms: number, hit: number, total: number): number {
+  if (ms <= hit) return ms;
+  return hit + (Math.max(0, ms - hit - HOLD_MS) * (total - hit)) / (total - hit - HOLD_MS);
+}
+
 const RANDOM_REACTIONS: Reaction[] = ['star', 'flat', 'dizzy', 'runaway'];
 let lastReaction: Reaction | null = null;
 
@@ -204,8 +211,11 @@ function react(reaction: Reaction, { victim, from, to }: Fight, t: number): void
   }
 }
 
-/** Diễn cảnh ăn quân. `done` luôn được gọi, kể cả khi người chơi bỏ qua giữa chừng. Trả về độ dài cảnh (ms). */
-export function playAttack(type: PieceType, fight: Fight, done: () => void): number {
+/**
+ * Diễn cảnh ăn quân. `done` luôn được gọi, kể cả khi người chơi bỏ qua giữa chừng. `lead`: chờ chừng này ms
+ * (đang chiếu khung cận cảnh) rồi mới ra đòn. Trả về thời điểm trúng đòn và lúc hết cảnh, tính cả `lead`.
+ */
+export function playAttack(type: PieceType, fight: Fight, done: () => void, lead = 0): { hit: number; total: number } {
   const attack = ATTACKS[type];
   const { total, hit, text } = attack;
   const { mover, victim, to, from, timeline } = fight;
@@ -215,15 +225,20 @@ export function playAttack(type: PieceType, fight: Fight, done: () => void): num
 
   mover.setFace('fierce');
   victim.setFace('panic');
-  attack.effects(fight, hit, Math.atan2(to.x - from.x, to.z - from.z));
-  fight.shout(text, to, fallAt, Math.min(800, total - fallAt));
-  fight.shake(attack.shake, fallAt, 320);
+  const later: Effects = {
+    play: (name, side, options) => fight.effects.play(name, side, { ...options, delay: options.delay + lead }),
+    throwBall: (start, end, delay, duration) => fight.effects.throwBall(start, end, delay + lead, duration),
+  };
+  attack.effects({ ...fight, effects: later }, hit, Math.atan2(to.x - from.x, to.z - from.z));
+  fight.shout(text, to, lead + fallAt, Math.min(800, total - fallAt));
+  fight.shake(attack.shake, lead + fallAt, 320);
 
   let struck = false;
   timeline.add(
-    total,
+    lead + total,
     (t) => {
-      const ms = t * total;
+      const ms = holdAt(t * (lead + total) - lead, hit, total);
+      if (ms < 0) return;
       attack.move(fight, ms, hit, total);
       if (ms < fallAt) {
         // Run lẩy bẩy chờ đòn
@@ -239,5 +254,5 @@ export function playAttack(type: PieceType, fight: Fight, done: () => void): num
     },
     done,
   );
-  return total;
+  return { hit: lead + fallAt, total: lead + total };
 }

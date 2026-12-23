@@ -6,10 +6,11 @@ import { formatMove } from './engine/notation';
 import { getStatus, type GameStatus } from './engine/rules';
 import {
   BLACK, EMPTY, START_FEN, makeMoveCode, moveFrom, moveTo, pieceSide, pieceType,
-  type Move, type Side, type Square,
+  type Move, type Piece, type PieceType, type Side, type Square,
 } from './engine/types';
-import { playAttack } from './fx/attacks';
+import type { Fight } from './fx/attacks';
 import { ComicText } from './fx/comicText';
+import { playFullScene, playShortScene, type Theatre } from './fx/cutscene';
 import { EffectPool } from './fx/effects';
 import { Timeline } from './fx/timeline';
 import { Hud, type Opponent } from './ui/hud';
@@ -39,19 +40,23 @@ export class Game {
   board = Board.fromFen(START_FEN);
   readonly camera: BoardCamera;
   private readonly timeline = new Timeline();
-  private readonly pieces = new PieceLayer(createPieceFactory(), this.timeline);
+  private readonly createPiece = createPieceFactory();
+  private readonly pieces = new PieceLayer(this.createPiece, this.timeline);
   private readonly markers = new Markers();
   private readonly effects = new EffectPool(this.timeline);
   private readonly comic: ComicText;
   private readonly stage: Stage;
+  private readonly theatre: Theatre;
   private readonly hud: Hud;
   private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
   private readonly ai = new AiPlayer();
   /** Thời điểm hoạt ảnh của nước vừa đi kết thúc, nếu không bị bỏ qua. */
   private busyUntil = 0;
-  private replyTimer = 0;
-  private resultTimer = 0;
+  /** Việc hẹn làm sau khi hoạt ảnh xong: máy đi, hoặc hiện kết quả. */
+  private waiting: { timer: number; run: () => void; pause: number } | null = null;
+  /** Loại quân đã có cảnh ăn đầy đủ trong ván này. */
+  private readonly starred = new Set<PieceType>();
   private opponent: Opponent = 'human';
   private startFen = START_FEN;
 
@@ -64,10 +69,17 @@ export class Game {
   constructor(canvas: HTMLCanvasElement) {
     const element = (id: string) => document.getElementById(id)!;
     this.camera = new BoardCamera(this.timeline);
-    this.stage = new Stage(canvas, element('region'), this.camera, this.timeline, () => this.reducedMotion.matches);
+    this.stage = new Stage(canvas, element('region'), this.camera, this.timeline, () => this.reducedMotion.matches, this.createPiece);
     this.effects.warmUp();
     this.stage.add(createScenery(this.stage.time), createBoardMesh(this.stage.time), this.markers.root, this.pieces.root, this.effects.root);
-    this.comic = new ComicText(element('impact'), element('banner'), this.timeline, (point) => this.stage.toScreen(point));
+    this.comic = new ComicText(element('impact'), element('banner'), this.timeline, this.stage.toScreen);
+    this.theatre = {
+      timeline: this.timeline,
+      manga: this.stage.manga,
+      camera: this.camera,
+      captions: [element('caption-attacker'), element('caption-victim')],
+      toScreen: this.stage.toScreen,
+    };
     this.hud = new Hud({
       newGame: (opponent) => this.newGame(opponent),
       undo: () => this.undo(),
@@ -95,6 +107,7 @@ export class Game {
     this.board = Board.fromFen(fen);
     this.firstSide = this.board.side;
     this.notations = [];
+    this.starred.clear();
     this.pieces.sync(this.board.squares);
     this.hud.hush();
     this.refresh();
@@ -122,9 +135,13 @@ export class Game {
   }
 
   private tap(sq: Square | null): void {
+    const skipped = this.timeline.active;
+    const inCutscene = this.camera.close > 0 || this.stage.manga.active;
     this.timeline.finish(); // chạm là bỏ qua hoạt ảnh đang chạy
     this.busyUntil = 0;
     this.stage.invalidate();
+    if (skipped) this.hurry();
+    if (inCutscene) return; // cú chạm này chỉ để bỏ qua cảnh, không phải chọn quân
     if (this.status.over) return;
     if (this.aiTurn) {
       if (sq !== null) this.hud.say('Máy đang nghĩ, chờ một chút.');
@@ -168,12 +185,12 @@ export class Game {
   private play(move: Move): void {
     this.notations.push(formatMove(this.board, move));
     const { side } = this.board;
-    const type = pieceType(this.board.squares[moveFrom(move)]!);
-    this.board.makeMove(move);
+    const attacker = this.board.squares[moveFrom(move)]!;
+    const prey = this.board.makeMove(move);
     let length = this.pieces.playMove(
       moveFrom(move), moveTo(move), this.board.squares, this.time(MOVE_MS),
       (mover, victim, from, to, done) =>
-        playAttack(type, {
+        this.playCapture(attacker, prey, {
           mover, victim, from, to, side,
           timeline: this.timeline,
           effects: this.effects,
@@ -190,7 +207,7 @@ export class Game {
     this.busyUntil = performance.now() + length;
     if (this.status.over) {
       const { title, detail } = resultText(this.status);
-      this.resultTimer = window.setTimeout(() => this.hud.showResult(title, detail), length + RESULT_DELAY_MS);
+      this.after(length, RESULT_DELAY_MS, () => this.hud.showResult(title, detail));
     }
     this.letAiMove();
   }
@@ -202,8 +219,8 @@ export class Game {
     this.ai.ask(
       { fen: this.startFen, moves: this.board.history.map((entry) => entry.move), level: this.opponent },
       (move) => {
-        const wait = Math.max(0, Math.max(askedAt + MIN_REPLY_MS, this.busyUntil + 150) - performance.now());
-        this.replyTimer = window.setTimeout(() => this.play(move), wait);
+        const now = performance.now();
+        this.after(Math.max(0, this.busyUntil - now), Math.max(150, askedAt + MIN_REPLY_MS - now), () => this.play(move));
       },
       () => this.hud.say('Máy gặp trục trặc. Bấm Đi lại rồi đi tiếp nhé.'),
     );
@@ -213,8 +230,33 @@ export class Game {
   private cancelPending(): void {
     this.ai.cancel();
     this.busyUntil = 0;
-    clearTimeout(this.replyTimer);
-    clearTimeout(this.resultTimer);
+    clearTimeout(this.waiting?.timer);
+    this.waiting = null;
+  }
+
+  /** Làm `run` khi hoạt ảnh còn lại (`animation` ms) xong và nghỉ thêm `pause` ms. */
+  private after(animation: number, pause: number, run: () => void): void {
+    clearTimeout(this.waiting?.timer);
+    const timer = window.setTimeout(() => {
+      this.waiting = null;
+      run();
+    }, animation + pause);
+    this.waiting = { timer, run, pause };
+  }
+
+  /** Hoạt ảnh vừa bị bỏ qua thì việc đang hẹn cũng làm sớm lên. */
+  private hurry(): void {
+    if (this.waiting) this.after(0, this.waiting.pause, this.waiting.run);
+  }
+
+  /** Cảnh đầy đủ dành cho quân lớn bị ăn và lần đầu mỗi loại quân ra đòn, còn lại diễn ngắn cho đỡ chán. */
+  private playCapture(attacker: Piece, prey: Piece, fight: Fight, done: () => void): number {
+    const type = pieceType(attacker);
+    const big = [4, 5, 6].includes(pieceType(prey));
+    const full = !this.camera.topView && (big || !this.starred.has(type));
+    if (!full) return playShortScene(this.theatre, attacker, fight, done);
+    this.starred.add(type);
+    return playFullScene(this.theatre, attacker, prey, fight, done);
   }
 
   private select(sq: Square | null): void {

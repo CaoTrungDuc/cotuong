@@ -1,6 +1,6 @@
 import {
   Color, Mesh, MeshDepthMaterial, MeshStandardMaterial, RGBADepthPacking, Sprite, SpriteMaterial,
-  type IUniform, type Material, type WebGLProgramParametersWithUniforms,
+  type CanvasTexture, type IUniform, type Material, type WebGLProgramParametersWithUniforms,
 } from 'three';
 import { pieceSide, pieceType, type Piece, type Side } from '../../engine/types';
 import type { Face, PieceActor } from './actor';
@@ -87,9 +87,13 @@ function carved(side: Side, shared: Record<string, IUniform>): MeshStandardMater
   });
 }
 
+let glyphs: CanvasTexture | null = null;
+/** Bảng chữ Hán, dùng chung cho quân cờ và khung truyện. */
+export const pieceGlyphs = (): CanvasTexture => (glyphs ??= createGlyphSheet());
+
 /** Geometry, material và texture đều dùng chung giữa các quân. Cần `loadStatues` xong trước. */
 export function createPieceFactory(): (piece: Piece) => PieceActor {
-  const shared = { uRelief: { value: createReliefTexture() }, uGlyphs: { value: createGlyphSheet() } };
+  const shared = { uRelief: { value: createReliefTexture() }, uGlyphs: { value: pieceGlyphs() } };
   const materials = [carved(0, shared), carved(1, shared)] as const;
   const depthMaterial = standing(new MeshDepthMaterial({ depthPacking: RGBADepthPacking }), 'carved-depth');
   const emote = (face: Exclude<Face, 'normal'>) => new SpriteMaterial({ map: createEmote(face), depthTest: false });

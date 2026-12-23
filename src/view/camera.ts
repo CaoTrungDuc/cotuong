@@ -5,6 +5,10 @@ import { BOARD_HALF_X, BOARD_HALF_Z } from './layout';
 /** Góc nghiêng so với mặt bàn. */
 const PLAY_ANGLE = (55 * Math.PI) / 180;
 const TOP_ANGLE = Math.PI / 2;
+const PLAY_FOV = 32;
+/** Góc cận của cảnh ăn quân: ống kính rộng, thấp, cho có lực. */
+const ACTION_FOV = 50;
+const ACTION_ANGLE = (33 * Math.PI) / 180;
 /** Khối phải luôn thấy trọn: bàn cờ, và quân đứng ở hàng xa nhất. */
 const CORNERS = [-1, 1].flatMap((x) =>
   ([[-1, 0.75], [1, -0.4], [1, 0.3]] as const).map(([z, y]) => new Vector3(x * (BOARD_HALF_X + 0.2), y, z * (BOARD_HALF_Z + 0.2))),
@@ -22,10 +26,16 @@ export interface Region {
  * tức khoảng trống giữa các thẻ và nút của giao diện.
  */
 export class BoardCamera {
-  readonly camera = new PerspectiveCamera(32, 1, 1, 200);
+  readonly camera = new PerspectiveCamera(PLAY_FOV, 1, 1, 200);
   topView = false;
   private angle = PLAY_ANGLE;
-  private readonly rest = new Vector3();
+  /** 0 ở góc chơi, 1 ở góc cận. */
+  close = 0;
+  private readonly rest = new PerspectiveCamera();
+  private readonly shot = new PerspectiveCamera();
+  private readonly jitter = new Vector3();
+  private region: Region = { x: 0, y: 0, width: 1, height: 1 };
+  private canvas = { width: 1, height: 1 };
 
   constructor(private readonly timeline: Timeline) {}
 
@@ -35,9 +45,8 @@ export class BoardCamera {
   }
 
   resize(canvasWidth: number, canvasHeight: number, region: Region): void {
-    const { x, y, width, height } = region;
-    this.camera.aspect = width / height;
-    this.camera.setViewOffset(width, height, -x, -y, canvasWidth, canvasHeight);
+    this.region = region;
+    this.canvas = { width: canvasWidth, height: canvasHeight };
     this.fit();
   }
 
@@ -57,19 +66,65 @@ export class BoardCamera {
     const total = delay + duration;
     this.timeline.add(total, (t) => {
       const p = (t * total - delay) / duration;
-      this.camera.position.copy(this.rest);
-      if (p <= 0 || p >= 1) return;
-      const power = strength * (1 - p) ** 2;
-      this.camera.position.x += Math.sin(p * 47) * power;
-      this.camera.position.y += Math.cos(p * 39) * power;
+      const power = p <= 0 || p >= 1 ? 0 : strength * (1 - p) ** 2;
+      this.jitter.set(Math.sin(p * 47) * power, Math.cos(p * 39) * power, 0);
+      this.apply();
     });
+  }
+
+  /**
+   * Góc máy sát mặt bàn nhìn vào ô bị đánh. Nhảy thẳng tới đó lúc `cutAt`,
+   * tiến chậm vào, rồi lùi về góc chơi trong `back` ms cuối.
+   */
+  actionShot(from: Vector3, to: Vector3, cutAt: number, length: number, back: number, done: () => void): void {
+    const dash = to.clone().sub(from).setY(0).normalize();
+    // Đứng chếch sau lưng quân tấn công, luôn ở phía người chơi để không bị cả đội hình che
+    const side = new Vector3(-dash.z, 0, dash.x);
+    if (side.z < -0.01 || (Math.abs(side.z) <= 0.01 && side.x * to.x > 0)) side.negate();
+    const eye = side.multiplyScalar(0.8).addScaledVector(dash, -0.55).add(new Vector3(0, 0, 0.5)).setY(0).normalize();
+    const slope = Math.tan((ACTION_FOV * Math.PI) / 360);
+    const { width, height } = this.canvas;
+    const distance = Math.max(4.2, 1.45 / (slope * (width / height)));
+    const aim = to.clone().setY(0.6);
+    this.timeline.add(
+      length,
+      (t) => {
+        const ms = t * length;
+        this.close = ms < cutAt ? 0 : 1 - easeInOut(Math.max(0, (ms - length + back) / back));
+        const reach = distance * (1.12 - 0.2 * t);
+        this.shot.position.copy(aim).addScaledVector(eye, reach * Math.cos(ACTION_ANGLE)).setY(aim.y + reach * Math.sin(ACTION_ANGLE));
+        this.shot.up.set(0.1, 1, 0).normalize(); // nghiêng khung một chút
+        this.shot.lookAt(aim);
+        this.apply();
+      },
+      () => {
+        this.close = 0;
+        this.apply();
+        done();
+      },
+    );
+  }
+
+  /** Trộn góc chơi, góc cận và rung thành vị trí thật của máy. */
+  private apply(): void {
+    const { camera, rest, shot, close, region, canvas } = this;
+    camera.position.lerpVectors(rest.position, shot.position, close).add(this.jitter);
+    camera.quaternion.slerpQuaternions(rest.quaternion, shot.quaternion, close);
+    camera.fov = PLAY_FOV + (ACTION_FOV - PLAY_FOV) * close;
+    const mix = (a: number, b: number) => a + (b - a) * close;
+    const width = mix(region.width, canvas.width);
+    const height = mix(region.height, canvas.height);
+    camera.aspect = width / height;
+    camera.setViewOffset(width, height, -mix(region.x, 0), -mix(region.y, 0), canvas.width, canvas.height);
+    camera.updateMatrixWorld();
   }
 
   private fit(): void {
     const { camera, angle } = this;
     const back = new Vector3(0, Math.sin(angle), Math.cos(angle));
+    const aspect = this.region.width / this.region.height;
     camera.up.set(0, Math.cos(angle), -Math.sin(angle));
-    const slope = Math.tan((camera.fov * Math.PI) / 360);
+    const slope = Math.tan((PLAY_FOV * Math.PI) / 360);
     const inverse = camera.matrixWorldInverse;
     const p = new Vector3();
     let distance = 20;
@@ -85,7 +140,7 @@ export class BoardCamera {
       for (const corner of CORNERS) {
         // Toạ độ -1 đến 1 trong vùng dành cho bàn cờ, không phải cả canvas
         p.copy(corner).applyMatrix4(inverse);
-        maxX = Math.max(maxX, Math.abs(p.x / (-p.z * slope * camera.aspect)));
+        maxX = Math.max(maxX, Math.abs(p.x / (-p.z * slope * aspect)));
         const y = p.y / (-p.z * slope);
         minY = Math.min(minY, y);
         maxY = Math.max(maxY, y);
@@ -94,7 +149,8 @@ export class BoardCamera {
       targetZ -= (((minY + maxY) / 2) * distance * slope) / Math.sin(angle);
       distance *= Math.max(maxX, (maxY - minY) / 2);
     }
-    this.rest.copy(camera.position);
-    camera.updateProjectionMatrix();
+    this.rest.position.copy(camera.position);
+    this.rest.quaternion.copy(camera.quaternion);
+    this.apply();
   }
 }

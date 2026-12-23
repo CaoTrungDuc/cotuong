@@ -18,17 +18,18 @@ export class ComicText {
     const { impact } = this;
     const total = delay + duration;
     const tilt = at.x > 0 ? 8 : -8;
+    const above = at.clone().setY(1);
     this.run(impact, total, (t) => {
       const p = (t * total - delay) / duration;
       if (p < 0) return false;
-      const { x, y } = this.project(at);
+      const { x, y } = this.project(above);
       impact.textContent = text;
       impact.dataset.side = String(side);
       // Giữ chữ nằm trọn trong màn hình
       const half = impact.offsetWidth * 0.65 + 8;
       const left = Math.min(innerWidth - half, Math.max(half, x));
       const pop = p < 0.18 ? 0.3 + 5.2 * p : 1.24 - 0.24 * Math.min(1, (p - 0.18) / 0.12);
-      impact.style.transform = `translate(${left}px, ${Math.max(70, y - 78 - 14 * p)}px) translate(-50%, -50%) rotate(${tilt}deg) scale(${pop})`;
+      impact.style.transform = `translate(${left}px, ${Math.max(70, y - 60 - 14 * p)}px) translate(-50%, -50%) rotate(${tilt}deg) scale(${pop})`;
       impact.style.opacity = String(Math.min(1, (1 - p) * 4));
       return true;
     });

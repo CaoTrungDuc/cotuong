@@ -2,8 +2,11 @@ import {
   DirectionalLight, HemisphereLight, PCFShadowMap, Scene, Vector3, WebGLRenderer, type IUniform, type Object3D,
 } from 'three';
 import type { Timeline } from '../fx/timeline';
+import type { Piece } from '../engine/types';
 import type { BoardCamera } from './camera';
-import { pieceUniforms } from './pieces/factory';
+import { MangaPass } from './mangaPass';
+import type { PieceActor } from './pieces/actor';
+import { pieceGlyphs, pieceUniforms } from './pieces/factory';
 import { addReflections } from './studio';
 
 /** Khi chỉ có quân nhún nhảy và nước chảy thì vẽ chừng 30 hình/giây là đủ, đỡ nóng máy. */
@@ -12,6 +15,7 @@ const IDLE_FRAME_MS = 30;
 /** Renderer, đèn và vòng lặp vẽ. */
 export class Stage {
   readonly time: IUniform<number> = pieceUniforms.uTime;
+  readonly manga: MangaPass;
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
   private dirty = true;
@@ -24,6 +28,7 @@ export class Stage {
     private readonly view: BoardCamera,
     private readonly timeline: Timeline,
     private readonly still: () => boolean,
+    create: (piece: Piece) => PieceActor,
   ) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -32,6 +37,7 @@ export class Stage {
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.shadowMap.autoUpdate = false; // chỉ dựng lại bóng khi có quân di chuyển
     addReflections(this.renderer, this.scene, 0.5);
+    this.manga = new MangaPass(create, this.scene.environment, pieceGlyphs());
 
     const sun = new DirectionalLight('#ffe3bd', 2.7);
     sun.position.set(-6, 12, 5);
@@ -56,7 +62,7 @@ export class Stage {
 
   /** Biên dịch trước mọi shader, kể cả của hiệu ứng đang ẩn. */
   async compile(): Promise<void> {
-    await this.renderer.compileAsync(this.scene, this.view.camera);
+    await Promise.all([this.renderer.compileAsync(this.scene, this.view.camera), this.manga.compile(this.renderer)]);
   }
 
   /** Báo rằng cảnh đã đổi, cần vẽ lại ở khung hình tới. */
@@ -65,10 +71,10 @@ export class Stage {
   }
 
   /** Vị trí một điểm trên màn hình, tính bằng px từ góc canvas. */
-  toScreen(point: Vector3): { x: number; y: number } {
+  toScreen = (point: Vector3): { x: number; y: number } => {
     const p = point.clone().project(this.view.camera);
     return { x: ((p.x + 1) / 2) * this.canvas.clientWidth, y: ((1 - p.y) / 2) * this.canvas.clientHeight };
-  }
+  };
 
   /** Số lệnh vẽ của khung hình gần nhất, để kiểm tra hiệu năng. */
   get drawCalls(): number {
@@ -81,6 +87,7 @@ export class Stage {
     if (width === 0 || height === 0 || box.width === 0 || box.height === 0) return;
     const origin = this.canvas.getBoundingClientRect();
     this.renderer.setSize(width, height, false);
+    this.manga.resize(width, height, this.renderer.getPixelRatio());
     this.view.resize(width, height, { x: box.x - origin.x, y: box.y - origin.y, width: box.width, height: box.height });
     this.renderer.shadowMap.needsUpdate = true;
     this.render(); // vẽ ngay để không nháy khi đổi cỡ
@@ -98,7 +105,9 @@ export class Stage {
   }
 
   private render(): void {
-    pieceUniforms.uStand.value = 1 - this.view.topness;
-    this.renderer.render(this.scene, this.view.camera);
+    const stand = 1 - this.view.topness * (1 - this.view.close);
+    pieceUniforms.uStand.value = stand;
+    if (this.manga.active) this.manga.render(this.renderer, this.scene, this.view.camera, stand);
+    else this.renderer.render(this.scene, this.view.camera);
   }
 }

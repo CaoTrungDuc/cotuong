@@ -52,12 +52,12 @@ describe('PieceLayer', () => {
         const type = pieceType(board.squares[moveFrom(m)]!);
         if (board.makeMove(m) !== EMPTY) fights.add(type);
         layer.playMove(moveFrom(m), moveTo(m), board.squares, 200, (mover, victim, from, to, done) =>
-          playAttack(type, { mover, victim, from, to, side, timeline, effects: { play() {}, throwBall() {} }, shout() {}, shake() {} }, done),
+          playAttack(type, { mover, victim, from, to, side, timeline, effects: { play() {}, throwBall() {} }, shout() {}, shake() {} }, done, i % 2 ? 1000 : 0).total,
         );
       }
       // Cho chạy dở dang một đoạn rồi mới bỏ qua, có lúc đi tiếp luôn không chờ
       timeline.tick((now += 16));
-      timeline.tick((now += rnd(i % 3 === 0 ? 1900 : 250)));
+      timeline.tick((now += rnd(i % 3 === 0 ? 2900 : 250)));
       if (rnd(2) === 0) {
         timeline.finish();
         expectMatches(layer.root, board);

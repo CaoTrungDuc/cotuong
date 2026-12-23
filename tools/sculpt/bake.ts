@@ -1,5 +1,6 @@
 /**
- * Nặn 7 tượng quân cờ rồi ghi ra src/assets/statues.bin.
+ * Nặn 7 tượng quân cờ rồi ghi ra src/assets/statues.json.
+ * Dữ liệu nhị phân bọc base64 trong JSON, vì nhiều nơi đăng trang không phát file .bin.
  * Chạy lại sau khi sửa statues.ts: npm run sculpt
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -27,7 +28,7 @@ else {
     spawn(process.execPath, [fileURLToPath(import.meta.url), String(type)], { stdio: 'inherit' }).on('exit', (code) => (code ? fail(new Error(`quân ${type} lỗi`)) : done()));
   })));
   const files = [1, 2, 3, 4, 5, 6, 7].map((type) => readFileSync(`${folder}/${type}.bin`));
-  writeFileSync(new URL('../../src/assets/statues.bin', import.meta.url), Buffer.concat(files));
+  writeFileSync(new URL('../../src/assets/statues.json', import.meta.url), JSON.stringify({ data: Buffer.concat(files).toString('base64') }));
 }
 
 function bakeOne(type: number): void {

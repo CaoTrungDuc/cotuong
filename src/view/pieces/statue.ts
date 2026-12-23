@@ -1,5 +1,5 @@
 import { BufferAttribute, BufferGeometry } from 'three';
-import statuesUrl from '../../assets/statues.bin?url';
+import statuesUrl from '../../assets/statues.json?url';
 import type { PieceType } from '../../engine/types';
 
 /** Kích thước đế, khớp với PEDESTAL trong tools/sculpt/statues.ts. */
@@ -14,7 +14,8 @@ let statues: BufferGeometry[] = [];
 export async function loadStatues(): Promise<void> {
   const response = await fetch(statuesUrl);
   if (!response.ok) throw new Error(`Không tải được quân cờ (${response.status})`);
-  const view = new DataView(await response.arrayBuffer());
+  const { data } = (await response.json()) as { data: string };
+  const view = new DataView(Uint8Array.from(atob(data), (c) => c.charCodeAt(0)).buffer);
   statues = [];
   for (let offset = 0; offset < view.byteLength; ) {
     const count = view.getUint32(offset, true);

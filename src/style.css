@@ -27,6 +27,11 @@ header { grid-area: head; display: flex; gap: 8px; align-items: center; min-heig
 #turn, #check { padding: 7px 16px; border-radius: 99px; font-weight: 800; font-size: 17px; color: #fff; }
 #turn { background: var(--red); }
 #turn[data-side='1'] { background: var(--black); }
+#turn.thinking::after {
+  content: ''; display: inline-block; width: 10px; height: 10px; margin-left: 8px; border-radius: 50%;
+  background: #ffcf7a; animation: think 0.6s ease-in-out infinite alternate;
+}
+@keyframes think { to { translate: 0 -5px; } }
 #check { background: #ffb02e; color: var(--ink); }
 
 main { grid-area: board; position: relative; min-height: 0; margin: 0 -10px; }
@@ -71,7 +76,19 @@ dialog {
 dialog::backdrop { background: rgb(43 35 48 / 0.45); }
 dialog h2 { font-size: 26px; text-wrap: balance; }
 dialog p { margin: 8px 0 18px; }
-.actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#setup fieldset { border: 0; padding: 0; margin: 0 0 14px; text-align: left; }
+#setup legend { padding: 0; margin-bottom: 6px; font-size: 15px; font-weight: 600; }
+#setup-warning { color: #b3231f; font-weight: 600; margin: 4px 0 12px; }
+#setup h2 { margin-bottom: 10px; }
+#setup label {
+  display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 4px 12px; margin-top: 6px;
+  border: 2px solid rgb(43 35 48 / 0.25); border-radius: 12px; cursor: pointer;
+}
+#setup label:has(:checked) { border-color: var(--go); background: #ddf1e6; }
+#setup label:has(:focus-visible) { outline: 3px solid var(--go); outline-offset: 2px; }
+#setup input { accent-color: var(--go); width: 18px; height: 18px; margin: 0; }
+#setup span { margin-left: auto; font-size: 14px; }
+.actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; }
 
 @media (min-width: 900px) {
   body {
@@ -92,5 +109,5 @@ dialog p { margin: 8px 0 18px; }
   #top-view { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; }
+  *, *::after { transition: none !important; animation: none !important; }
 }

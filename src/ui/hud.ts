@@ -1,13 +1,19 @@
+import type { Level } from '../engine/ai';
 import type { Side } from '../engine/types';
 
 const get = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
+/** Đối thủ: người ngồi cùng, hoặc máy ở một mức. */
+export type Opponent = 'human' | Level;
+
 export interface HudState {
   side: Side;
+  thinking: boolean;
   turn: string;
   check: boolean;
   canUndo: boolean;
   topView: boolean;
+  finished: boolean;
   /** Ký hiệu từng nước, bắt đầu từ `firstSide`. */
   moves: readonly string[];
   firstSide: Side;
@@ -22,31 +28,38 @@ export class Hud {
   private readonly top = get<HTMLButtonElement>('top-view');
   private readonly history = get<HTMLOListElement>('history');
   private readonly result = get<HTMLDialogElement>('result');
+  private readonly setup = get<HTMLDialogElement>('setup');
+  private finished = false;
   private toastTimer = 0;
 
-  constructor(actions: { newGame: () => void; undo: () => void; toggleTopView: () => void }) {
+  constructor(actions: { newGame: (opponent: Opponent) => void; undo: () => void; toggleTopView: () => void }) {
     this.undo.addEventListener('click', actions.undo);
     this.top.addEventListener('click', actions.toggleTopView);
 
-    const confirm = get<HTMLDialogElement>('confirm-new');
-    get('new-game').addEventListener('click', () => {
-      if (this.undo.disabled) actions.newGame();
-      else confirm.showModal();
+    get('new-game').addEventListener('click', () => this.askNewGame(true));
+    get('setup-cancel').addEventListener('click', () => this.setup.close());
+    this.setup.querySelector('form')!.addEventListener('submit', (event) => {
+      const mode = new FormData(event.currentTarget as HTMLFormElement).get('mode');
+      actions.newGame(mode as Opponent);
     });
-    get('confirm-yes').addEventListener('click', () => {
-      confirm.close();
-      actions.newGame();
-    });
-    get('confirm-no').addEventListener('click', () => confirm.close());
     get('result-new').addEventListener('click', () => {
       this.result.close();
-      actions.newGame();
+      this.askNewGame(true);
     });
     get('result-close').addEventListener('click', () => this.result.close());
   }
 
+  /** Hỏi đối thủ rồi mới bắt đầu. Lần đầu mở game thì chưa có ván nào để quay lại. */
+  askNewGame(canCancel: boolean): void {
+    get('setup-cancel').hidden = !canCancel;
+    get('setup-warning').hidden = this.undo.disabled || !canCancel || this.finished;
+    this.setup.showModal();
+  }
+
   update(state: HudState): void {
     this.turn.textContent = state.turn;
+    this.turn.classList.toggle('thinking', state.thinking);
+    this.finished = state.finished;
     this.turn.dataset.side = String(state.side);
     this.check.hidden = !state.check;
     this.undo.disabled = !state.canUndo;

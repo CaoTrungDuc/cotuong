@@ -27,13 +27,25 @@
       <button id="top-view" type="button" aria-pressed="false">Nhìn từ trên</button>
     </nav>
 
-    <dialog id="confirm-new" aria-labelledby="confirm-title">
-      <h2 id="confirm-title">Bỏ ván đang chơi?</h2>
-      <p>Ván này sẽ mất và không lấy lại được.</p>
-      <div class="actions">
-        <button id="confirm-no" type="button">Chơi tiếp</button>
-        <button id="confirm-yes" class="primary" type="button">Ván mới</button>
-      </div>
+    <dialog id="setup" aria-labelledby="setup-title">
+      <form method="dialog">
+        <h2 id="setup-title">Ván mới</h2>
+        <p id="setup-warning">Ván đang chơi sẽ mất.</p>
+        <fieldset>
+          <legend>Đấu với máy, bạn cầm Đỏ</legend>
+          <label><input type="radio" name="mode" value="novice" checked /><b>Tập sự</b><span>Đi nhanh, hay sơ hở</span></label>
+          <label><input type="radio" name="mode" value="player" /><b>Kỳ thủ</b><span>Nghĩ dưới 1 giây</span></label>
+          <label><input type="radio" name="mode" value="master" /><b>Cao thủ</b><span>Nghĩ tới 2,5 giây</span></label>
+        </fieldset>
+        <fieldset>
+          <legend>Hai người chung máy</legend>
+          <label><input type="radio" name="mode" value="human" /><b>Hai người</b><span>Thay phiên nhau đi</span></label>
+        </fieldset>
+        <div class="actions">
+          <button id="setup-cancel" type="button">Chơi tiếp</button>
+          <button class="primary" type="submit" value="start">Bắt đầu</button>
+        </div>
+      </form>
     </dialog>
     <dialog id="result" aria-labelledby="result-title">
       <h2 id="result-title"></h2>

@@ -43,7 +43,7 @@ function findRepetition(board: Board): number {
 }
 
 /** Bên duy nhất chiếu ở mọi nước của mình kể từ `start`, hoặc null. */
-function perpetualChecker(board: Board, start: number): Side | null {
+export function perpetualChecker(board: Board, start: number): Side | null {
   const alwaysChecks: [boolean, boolean] = [true, true];
   const undone: number[] = [];
   while (board.history.length > start) {

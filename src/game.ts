@@ -1,14 +1,15 @@
+import { AiPlayer } from './aiPlayer';
 import { Board } from './engine/board';
 import { explainIllegal, explainStuck } from './engine/explain';
 import { generateLegalMoves } from './engine/moves';
 import { formatMove } from './engine/notation';
 import { getStatus, type GameStatus } from './engine/rules';
 import {
-  EMPTY, START_FEN, makeMoveCode, moveFrom, moveTo, pieceSide, pieceType,
+  BLACK, EMPTY, START_FEN, makeMoveCode, moveFrom, moveTo, pieceSide, pieceType,
   type Move, type Side, type Square,
 } from './engine/types';
 import { Timeline } from './fx/timeline';
-import { Hud } from './ui/hud';
+import { Hud, type Opponent } from './ui/hud';
 import { SIDE_NAMES, reasonText, resultText, turnText } from './ui/messages';
 import { createBoardMesh } from './view/boardMesh';
 import { BoardCamera } from './view/camera';
@@ -21,6 +22,12 @@ import { Stage } from './view/scene';
 const MOVE_MS = 280;
 const SHAKE_MS = 420;
 const CAMERA_MS = 450;
+/** Máy đi nhanh mấy cũng chờ chừng này để người chơi kịp thấy nước của mình. */
+const MIN_REPLY_MS = 600;
+/** Chờ xem nước cuối đã. Hiện ngay thì cú chạm vừa rồi sẽ bấm trúng nút trên bảng. */
+const RESULT_DELAY_MS = 800;
+/** Máy luôn cầm Đen, người chơi cầm Đỏ và đi trước. */
+const AI_SIDE = BLACK;
 
 /** Nối engine với view và ui. Engine luôn đi trước, view chỉ diễn lại. */
 export class Game {
@@ -33,6 +40,12 @@ export class Game {
   private readonly hud: Hud;
   private readonly reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
+  private readonly ai = new AiPlayer();
+  private replyTimer = 0;
+  private resultTimer = 0;
+  private opponent: Opponent = 'human';
+  private startFen = START_FEN;
+
   private status: GameStatus = { over: false, check: false };
   private legal: Move[] = [];
   private selected: Square | null = null;
@@ -44,30 +57,45 @@ export class Game {
     this.stage = new Stage(canvas, this.camera, this.timeline);
     this.stage.add(createBoardMesh(), this.markers.root, this.pieces.root);
     this.hud = new Hud({
-      newGame: () => this.newGame(),
+      newGame: (opponent) => this.newGame(opponent),
       undo: () => this.undo(),
       toggleTopView: () => this.toggleTopView(),
     });
     listenForTaps(canvas, this.camera.camera, (sq) => this.tap(sq));
-    this.newGame();
+    this.newGame('human');
+    this.hud.askNewGame(false);
   }
 
-  newGame(fen: string = START_FEN): void {
+  /** Đang tới lượt máy, kể cả lúc máy đã nghĩ xong nhưng chưa đi. */
+  get aiTurn(): boolean {
+    return this.opponent !== 'human' && !this.status.over && this.board.side === AI_SIDE;
+  }
+
+  newGame(opponent: Opponent, fen: string = START_FEN): void {
+    this.cancelPending();
+    this.opponent = opponent;
+    this.startFen = fen;
     this.board = Board.fromFen(fen);
     this.firstSide = this.board.side;
     this.notations = [];
     this.pieces.sync(this.board.squares);
     this.hud.hush();
     this.refresh();
+    this.letAiMove();
   }
 
+  /** Lùi một nước. Đấu với máy thì lùi tới khi lại đến lượt người chơi, thường là hai nước đơn. */
   undo(): void {
     if (this.board.history.length === 0) return;
-    const move = this.board.undoMove();
-    this.notations.pop();
-    this.pieces.playMove(moveTo(move), moveFrom(move), this.board.squares, this.time(MOVE_MS));
+    this.cancelPending();
+    do {
+      const move = this.board.undoMove();
+      this.notations.pop();
+      this.pieces.playMove(moveTo(move), moveFrom(move), this.board.squares, this.time(MOVE_MS));
+    } while (this.opponent !== 'human' && this.board.side === AI_SIDE && this.board.history.length > 0);
     this.hud.hush();
     this.refresh();
+    this.letAiMove();
   }
 
   private toggleTopView(): void {
@@ -80,6 +108,10 @@ export class Game {
     this.timeline.finish(); // chạm là bỏ qua hoạt ảnh đang chạy
     this.stage.invalidate();
     if (this.status.over) return;
+    if (this.aiTurn) {
+      if (sq !== null) this.hud.say('Máy đang nghĩ, chờ một chút.');
+      return;
+    }
     if (sq === null) return this.select(null);
 
     const from = this.selected;
@@ -123,8 +155,29 @@ export class Game {
     this.refresh();
     if (this.status.over) {
       const { title, detail } = resultText(this.status);
-      this.hud.showResult(title, detail);
+      this.resultTimer = window.setTimeout(() => this.hud.showResult(title, detail), RESULT_DELAY_MS);
     }
+    this.letAiMove();
+  }
+
+  private letAiMove(): void {
+    if (!this.aiTurn || this.opponent === 'human') return;
+    const askedAt = performance.now();
+    this.ai.ask(
+      { fen: this.startFen, moves: this.board.history.map((entry) => entry.move), level: this.opponent },
+      (move) => {
+        const wait = Math.max(0, MIN_REPLY_MS - (performance.now() - askedAt));
+        this.replyTimer = window.setTimeout(() => this.play(move), wait);
+      },
+      () => this.hud.say('Máy gặp trục trặc. Bấm Đi lại rồi đi tiếp nhé.'),
+    );
+  }
+
+  /** Bỏ mọi việc đang chờ của ván cũ: máy đang nghĩ, nước chưa đi, bảng kết quả chưa hiện. */
+  private cancelPending(): void {
+    this.ai.cancel();
+    clearTimeout(this.replyTimer);
+    clearTimeout(this.resultTimer);
   }
 
   private select(sq: Square | null): void {
@@ -148,8 +201,10 @@ export class Game {
 
   private updateHud(): void {
     this.hud.update({
-      side: this.board.side,
-      turn: this.status.over ? resultText(this.status).title : turnText(this.board.side),
+      side: this.status.over ? (this.status.winner ?? this.board.side) : this.board.side,
+      turn: this.status.over ? resultText(this.status).title : this.aiTurn ? 'Máy đang nghĩ' : turnText(this.board.side),
+      thinking: this.aiTurn,
+      finished: this.status.over,
       check: !this.status.over && this.status.check,
       canUndo: this.board.history.length > 0,
       topView: this.camera.topView,

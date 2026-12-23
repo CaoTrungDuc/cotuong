@@ -156,6 +156,18 @@ export class Board {
     return last.move;
   }
 
+  /** Bỏ lượt, chỉ dùng khi máy tìm nước. Đồng hồ về 0 để không xét lặp nước xuyên qua lượt bỏ. */
+  makeNullMove(): void {
+    this.history.push({ move: 0, captured: EMPTY, halfmoveClock: this.halfmoveClock, key: this.key });
+    this.halfmoveClock = 0;
+    this.flipSide();
+  }
+
+  undoNullMove(): void {
+    this.halfmoveClock = this.history.pop()!.halfmoveClock;
+    this.flipSide();
+  }
+
   private put(sq: Square, piece: Piece): void {
     this.squares[sq] = piece;
     this.toggleHash(sq, piece);

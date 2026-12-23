@@ -1,6 +1,6 @@
 {
-  // Kiểm tra riêng engine với lib không có DOM: lỡ dùng document/window là build lỗi.
+  // Kiểm tra riêng engine với lib của Web Worker, không có DOM: lỡ dùng document/window là build lỗi.
   "extends": "./tsconfig.json",
-  "compilerOptions": { "lib": ["ES2022"], "types": [] },
+  "compilerOptions": { "lib": ["ES2022", "WebWorker"], "types": [] },
   "include": ["src/engine"]
 }

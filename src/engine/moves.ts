@@ -83,7 +83,7 @@ const PAWN_ATTACKERS = bothSides((side) => {
 });
 
 /** Mọi nước theo cách đi của quân, chưa loại nước để Tướng mình bị chiếu. */
-export function generatePseudoMoves(board: Board): Move[] {
+export function generatePseudoMoves(board: Board, capturesOnly = false): Move[] {
   const { squares, side } = board;
   const moves: Move[] = [];
 
@@ -93,7 +93,7 @@ export function generatePseudoMoves(board: Board): Move[] {
 
     const add = (to: Square) => {
       const target = squares[to]!;
-      if (target === EMPTY || pieceSide(target) !== side) moves.push(makeMoveCode(from, to));
+      if (target === EMPTY ? !capturesOnly : pieceSide(target) !== side) moves.push(makeMoveCode(from, to));
     };
     const addBlocked = (list: BlockedStep[]) => {
       for (const { to, block } of list) if (squares[block] === EMPTY) add(to);
@@ -130,7 +130,7 @@ export function generatePseudoMoves(board: Board): Move[] {
             const occupied = squares[to] !== EMPTY;
             if (!screen) {
               if (occupied) screen = true;
-              else moves.push(makeMoveCode(from, to));
+              else if (!capturesOnly) moves.push(makeMoveCode(from, to));
             } else if (occupied) {
               add(to);
               break;
